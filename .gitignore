@@ -1,0 +1,36 @@
+# Dependencies
+node_modules/
+dist/
+dist-ssr/
+
+# Rust / Tauri build outputs
+src-tauri/target/
+src-tauri/gen/
+target/
+
+# Env / local secrets (never commit credentials)
+.env
+.env.*
+!.env.example
+*.local
+*.pem
+*.key
+.secrets/
+*.cmcc139.json
+credential.bin
+
+# Editor / OS
+.idea/
+.vscode/*
+!.vscode/extensions.json
+.DS_Store
+Thumbs.db
+
+# Test / evidence artifacts (kept locally, not pushed)
+tests/e2e/test-results/
+tests/e2e/playwright-report/
+evidence/
+*.log
+*.part
+__pycache__/
+*.pyc
