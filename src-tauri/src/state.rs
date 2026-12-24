@@ -1,0 +1,296 @@
+use std::path::PathBuf;
+use std::sync::Arc;
+
+use parking_lot::{Mutex, RwLock};
+use tauri::AppHandle;
+use zeroize::Zeroize;
+
+use crate::aria2::Aria2Manager;
+use crate::credential::{
+    delete_credential_at, load_credential_from, save_credential_to, StoredCredential, CREDENTIAL_FILENAME,
+};
+use crate::login::LoginManager;
+use crate::path_utils::validate_dir_common;
+use crate::protocol::client::{CmccClient, HttpClients, SessionData};
+use crate::protocol::sign::{auth_account, auth_expiry_ms};
+use crate::settings::{load_settings, save_settings, PersistedSettings};
+use crate::transfer::UploadManager;
+use crate::types::{AppStatus, TransferSettings};
+
+pub struct AppState {
+    pub app_data_dir: PathBuf,
+    pub settings_path: PathBuf,
+    pub credential_path: PathBuf,
+    pub settings: Mutex<PersistedSettings>,
+    pub client: parking_lot::RwLock<CmccClient>,
+    pub http: Arc<HttpClients>,
+    pub login: Arc<LoginManager>,
+    pub uploads: Arc<UploadManager>,
+    pub aria2: Arc<Aria2Manager>,
+}
+
+impl AppState {
+    pub fn init(app_data_dir: PathBuf) -> Arc<Self> {
+        std::fs::create_dir_all(&app_data_dir).ok();
+        let settings_path = app_data_dir.join("settings.json");
+        let credential_path = app_data_dir.join(CREDENTIAL_FILENAME);
+        let mut persisted = load_settings(&settings_path);
+        let vd = validate_dir_common(&persisted.default_download_dir);
+        if vd.valid {
+            persisted.default_download_dir = vd.normalized_path;
+        }
+        persisted.normalize();
+        let _ = save_settings(&settings_path, &persisted);
+
+        let http = Arc::new(HttpClients::new());
+        let mut session = SessionData {
+            domain_type: persisted.domain_type.clone(),
+            cloud_id: persisted.cloud_id.clone(),
+            client_type: persisted.client_type.clone(),
+            link_id: persisted.link_id.clone(),
+            provider_root: persisted.provider_root.clone(),
+            username: persisted.last_account.clone(),
+            ..SessionData::default()
+        };
+        if let Ok(Some(cred)) = load_credential_from(&app_data_dir) {
+            session.authorization = cred.authorization;
+            session.mail_cookies = cred.mail_cookies;
+            session.user_domain_id = cred.user_domain_id;
+            session.account = if !cred.account.is_empty() { cred.account } else { auth_account(&session.authorization) };
+        }
+        if session.account.is_empty() && !session.authorization.is_empty() {
+            session.account = auth_account(&session.authorization);
+        }
+
+        let client = CmccClient::new(session, http.clone());
+        let login = Arc::new(LoginManager::new(client.clone()));
+        let uploads = UploadManager::new(client.clone(), persisted.transfer_settings());
+        let aria2 = Arc::new(Aria2Manager::new());
+        let aria2_weak = Arc::downgrade(&aria2);
+        // 后台预热 aria2 时通过全局弱引用注册（AppState 在 install_app 中触发 start）
+
+        let state = Arc::new(Self {
+            app_data_dir,
+            settings_path,
+            credential_path,
+            settings: Mutex::new(persisted),
+            client: RwLock::new(client),
+            http,
+            login,
+            uploads,
+            aria2,
+        });
+        let _ = aria2_weak;
+        state
+    }
+
+    pub fn install_app(self: &Arc<Self>, app: &AppHandle) {
+        self.login.attach_app(app.clone());
+        self.uploads.attach_app(app.clone());
+        self.aria2.attach_app(app.clone(), self.client());
+        self.login.set_on_success({
+            let weak = Arc::downgrade(self);
+            Arc::new(move |client: CmccClient| {
+                let st = weak.upgrade().ok_or_else(|| "应用状态已释放".to_string())?;
+                st.install_client(client)
+            })
+        });
+        self.login.set_base_client(self.client());
+        self.uploads.spawn_scheduler();
+
+        // 预热 aria2（不阻塞 setup，失败仅更新引擎状态，不影响文件浏览）
+        let aria2 = self.aria2.clone();
+        let ts = self.settings.lock().transfer_settings();
+        tauri::async_runtime::spawn(async move {
+            let _ = aria2.start(&ts).await;
+        });
+
+        // 启动后台会话校验与任务栏进度刷新
+        let weak = Arc::downgrade(self);
+        let app2 = app.clone();
+        tauri::async_runtime::spawn(async move {
+            if let Some(st) = weak.upgrade() {
+                if st.client().is_logged_in() {
+                    let _ = st.client().refresh_session_flow().await;
+                }
+            }
+            loop {
+                tokio::time::sleep(std::time::Duration::from_secs(1)).await;
+                let Some(st) = weak.upgrade() else { break };
+                update_taskbar_progress(&st, &app2);
+            }
+        });
+    }
+
+    pub fn client(&self) -> CmccClient {
+        self.client.read().clone()
+    }
+
+    pub fn transfer_settings(&self) -> TransferSettings {
+        self.settings.lock().transfer_settings()
+    }
+
+    pub fn persist_settings(&self) -> Result<(), String> {
+        save_settings(&self.settings_path, &self.settings.lock())
+    }
+
+    pub fn install_client(&self, new_client: CmccClient) -> Result<(), String> {
+        {
+            let d = new_client.data.read();
+            let cred = StoredCredential {
+                authorization: d.authorization.clone(),
+                mail_cookies: d.mail_cookies.clone(),
+                user_domain_id: d.user_domain_id.clone(),
+                account: d.account.clone(),
+            };
+            save_credential_to(&self.app_data_dir, &cred)?;
+        }
+        {
+            let d = new_client.data.read();
+            let mut s = self.settings.lock();
+            s.domain_type = d.domain_type.clone();
+            s.cloud_id = d.cloud_id.clone();
+            s.link_id = d.link_id.clone();
+            s.client_type = d.client_type.clone();
+            s.provider_root = d.provider_root.clone();
+            s.last_account = d.account.clone();
+        }
+        self.persist_settings()?;
+        *self.client.write() = new_client.clone();
+        self.uploads.set_client(new_client.clone());
+        self.aria2.set_cloud_client(new_client.clone());
+        self.login.set_base_client(new_client);
+        Ok(())
+    }
+
+    pub fn save_domain_settings_only(&self) {
+        {
+            let cur_client = self.client();
+            let d = cur_client.data.read();
+            let mut s = self.settings.lock();
+            s.domain_type = d.domain_type.clone();
+            s.cloud_id = d.cloud_id.clone();
+            s.link_id = d.link_id.clone();
+            s.client_type = d.client_type.clone();
+            s.provider_root = d.provider_root.clone();
+        }
+        let _ = self.persist_settings();
+    }
+
+    pub fn status(&self) -> AppStatus {
+        build_app_status(&self.client())
+    }
+
+    pub async fn logout_all(&self) -> Result<(), String> {
+        self.login.cancel_current();
+        let login_app_opt = { let guard = self.login.app.lock(); guard.clone() };
+        if let Some(app) = login_app_opt {
+            let app2 = app.clone();
+            let _ = tokio::task::spawn_blocking(move || {
+                let _ = app.run_on_main_thread(move || {
+                    if let Some(w) = tauri::Manager::get_webview_window(&app2, "login") {
+                        let _ = w.close();
+                    }
+                });
+            }).await;
+        }
+        {
+            let cur_client = self.client();
+            let mut d = cur_client.data.write();
+            d.authorization.zeroize();
+            d.mail_cookies.zeroize();
+            d.authorization.clear();
+            d.mail_cookies.clear();
+            d.user_domain_id.clear();
+            d.personal_host.clear();
+            d.family_host.clear();
+            d.group_host.clear();
+            d.dir_cache.clear();
+            d.quota_cache = None;
+        }
+        delete_credential_at(&self.app_data_dir)?;
+        self.settings.lock().last_account.clear();
+        self.persist_settings()?;
+        let fresh = self.client().fresh_with_http(SessionData::default());
+        *self.client.write() = fresh.clone();
+        self.uploads.set_client(fresh.clone());
+        self.aria2.set_cloud_client(fresh);
+        Ok(())
+    }
+
+    pub fn update_transfer_settings(&self, ts: TransferSettings) -> Result<TransferSettings, String> {
+        let merged = crate::settings::merge_transfer_settings(&self.settings.lock(), &ts)?;
+        {
+            *self.settings.lock() = merged.clone();
+        }
+        self.persist_settings()?;
+        let effective = merged.transfer_settings();
+        self.uploads.update_settings(&effective);
+        Ok(effective)
+    }
+}
+
+pub fn build_app_status(client: &CmccClient) -> AppStatus {
+    let d = client.data.read();
+    let account = if d.account.is_empty() && !d.authorization.is_empty() {
+        auth_account(&d.authorization)
+    } else {
+        d.account.clone()
+    };
+    AppStatus {
+        logged_in: !d.authorization.is_empty(),
+        account_masked: mask_account(&account),
+        account,
+        domain_type: d.domain_type.clone(),
+        client_type: if d.client_type == "pc" { "pc".into() } else { "web".into() },
+        cloud_id: d.cloud_id.clone(),
+        has_mail_cookies: !d.mail_cookies.is_empty(),
+        personal_host: d.personal_host.clone(),
+        auth_expires_at_ms: if d.authorization.is_empty() { None } else { auth_expiry_ms(&d.authorization) },
+        quota: d.quota_cache.clone(),
+    }
+}
+
+pub fn mask_account(acct: &str) -> String {
+    if acct.is_empty() { return String::new(); }
+    let chars: Vec<char> = acct.chars().collect();
+    if acct.contains('@') {
+        if let Some((local, domain)) = acct.split_once('@') {
+            let head: String = local.chars().take(2).collect();
+            return format!("{head}***@{domain}");
+        }
+    }
+    if chars.len() >= 11 && chars.iter().all(|c| c.is_ascii_digit()) {
+        let first: String = chars[..3].iter().collect();
+        let last: String = chars[chars.len() - 4..].iter().collect();
+        return format!("{first}****{last}");
+    }
+    if chars.len() >= 7 {
+        let first: String = chars[..3].iter().collect();
+        let last: String = chars[chars.len() - 2..].iter().collect();
+        return format!("{first}****{last}");
+    }
+    "****".into()
+}
+
+fn update_taskbar_progress(st: &AppState, app: &AppHandle) {
+    use tauri::window::ProgressBarState;
+    use tauri::Manager;
+    // ProgressBarState lives in tauri::window
+    let (active, up_total, up_done, _) = st.uploads.active_summary();
+    let dl_tasks = st.aria2.tasks.lock();
+    let mut dl_active = 0usize;
+    for t in dl_tasks.iter() {
+        if matches!(t.status, crate::types::DownloadStatus::Active | crate::types::DownloadStatus::Waiting) {
+            dl_active += 1;
+        }
+    }
+    if let Some(win) = app.get_webview_window("main") {
+        if active + dl_active == 0 {
+            let _ = win.set_progress_bar(ProgressBarState { status: None, progress: Some(0) });
+        } else if up_total > 0 {
+            let pct = ((up_done.min(up_total) * 100 / up_total) as u64).min(100);
+            let _ = win.set_progress_bar(ProgressBarState { status: None, progress: Some(pct) });
+        }
+    }
+}

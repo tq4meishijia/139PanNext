@@ -1,0 +1,284 @@
+use serde::{Deserialize, Serialize};
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct Quota {
+    pub total: u64,
+    pub free: u64,
+    pub used: u64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AppStatus {
+    pub logged_in: bool,
+    pub account_masked: String,
+    pub account: String,
+    #[serde(rename = "type")]
+    pub domain_type: String,
+    pub client_type: String,
+    pub cloud_id: String,
+    pub has_mail_cookies: bool,
+    pub personal_host: String,
+    pub auth_expires_at_ms: Option<i64>,
+    pub quota: Option<Quota>,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum LoginMode {
+    Embedded,
+    External,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum LoginStage {
+    Idle,
+    Opening,
+    WaitingBrowser,
+    Capturing,
+    Verifying,
+    Success,
+    Canceled,
+    Failed,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct LoginProgress {
+    pub running: bool,
+    pub mode: Option<LoginMode>,
+    pub stage: LoginStage,
+    pub message: String,
+    pub done: bool,
+    pub error: Option<String>,
+}
+
+impl Default for LoginProgress {
+    fn default() -> Self {
+        Self {
+            running: false,
+            mode: None,
+            stage: LoginStage::Idle,
+            message: String::new(),
+            done: false,
+            error: None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct FileItem {
+    pub id: String,
+    pub name: String,
+    pub size: u64,
+    pub is_dir: bool,
+    pub created: String,
+    pub updated: String,
+    pub thumb: String,
+    pub path: Option<String>,
+    pub md5: Option<String>,
+}
+
+impl FileItem {
+    pub fn virtual_root(id: String) -> Self {
+        Self {
+            id,
+            name: "/".into(),
+            size: 0,
+            is_dir: true,
+            created: String::new(),
+            updated: String::new(),
+            thumb: String::new(),
+            path: None,
+            md5: None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ListDirResult {
+    pub path: String,
+    pub folder_id: String,
+    pub domain: String,
+    pub items: Vec<FileItem>,
+    pub quota: Option<Quota>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct TaskFailure {
+    pub path: String,
+    pub error: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BatchOpResult {
+    pub total: usize,
+    pub succeeded: usize,
+    pub failed: Vec<TaskFailure>,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum TransferStatus {
+    Queued,
+    Running,
+    Paused,
+    Completed,
+    Failed,
+    Canceled,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct TransferTask {
+    pub id: String,
+    pub kind: String,
+    pub name: String,
+    pub local_path: String,
+    pub remote_path: String,
+    pub total_bytes: u64,
+    pub transferred_bytes: u64,
+    pub status: TransferStatus,
+    pub error: Option<String>,
+    pub speed_bps: u64,
+    pub created_at: i64,
+    pub updated_at: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EnqueueUploadResult {
+    pub task_ids: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct TransferSettings {
+    pub download_concurrency: u32,
+    pub upload_concurrency: u32,
+    pub default_download_dir: String,
+    pub max_upload_bps: u64,
+    pub max_download_bps: u64,
+}
+
+impl Default for TransferSettings {
+    fn default() -> Self {
+        Self {
+            download_concurrency: 4,
+            upload_concurrency: 2,
+            default_download_dir: String::new(),
+            max_upload_bps: 0,
+            max_download_bps: 0,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum DownloadStatus {
+    Active,
+    Waiting,
+    Paused,
+    Complete,
+    Error,
+    Removed,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum DownloadSourceKind {
+    Cloud,
+    Url,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct DownloadTask {
+    pub gid: String,
+    pub name: String,
+    pub status: DownloadStatus,
+    pub progress: f64,
+    pub total_bytes: u64,
+    pub completed_bytes: u64,
+    pub speed_bps: u64,
+    pub error_code: Option<String>,
+    pub error_message: Option<String>,
+    pub dir: String,
+    pub out: String,
+    pub source_kind: DownloadSourceKind,
+    pub remote_path: Option<String>,
+    pub created_at: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AddDownloadsResult {
+    pub gids: Vec<String>,
+    pub failed: Vec<TaskFailure>,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum DownloadEngineState {
+    Starting,
+    Running,
+    Disconnected,
+    Error,
+    Stopped,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct DownloadEngineStatus {
+    pub state: DownloadEngineState,
+    pub message: String,
+    pub updated_at_ms: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DownloadUpdatedPayload {
+    pub tasks: Vec<DownloadTask>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TransferUpdatedPayload {
+    pub task: TransferTask,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DownloadDirValidation {
+    pub valid: bool,
+    pub normalized_path: String,
+    pub writable: bool,
+    pub free_bytes: Option<u64>,
+    pub error: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SecurityInfo {
+    pub storage_mode: String,
+    pub credential_path: String,
+    pub legacy_plaintext_exists: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AppPaths {
+    pub app_data_dir: String,
+    pub config_dir: String,
+    pub credential_path: String,
+    pub settings_path: String,
+    pub default_download_dir: String,
+    pub legacy_config_path: String,
+    pub aria2_bin_path: String,
+}

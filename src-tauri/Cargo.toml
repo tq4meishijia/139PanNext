@@ -19,8 +19,43 @@ tauri-plugin-dialog = "2.9.0"
 tauri-plugin-notification = "2.8.1"
 tauri-plugin-clipboard-manager = "2.5.0"
 tauri-plugin-opener = "2.7.3"
+
+reqwest = { version = "0.12", default-features = false, features = ["json", "native-tls", "stream", "gzip"] }
 serde = { version = "1", features = ["derive"] }
-serde_json = "1"
+serde_json = { version = "1", features = ["preserve_order"] }
+indexmap = { version = "2", features = ["serde"] }
+
+aes = "0.8"
+cipher = { version = "0.4", features = ["block-padding"] }
+md5 = "0.7"
+sha1 = "0.10"
+sha2 = "0.10"
+base64 = "0.22"
+hex = "0.4"
+rand = "0.8"
+rsa = { version = "0.9", features = ["pem"] }
+
+tokio = { version = "1", features = ["full"] }
+tokio-util = { version = "0.7", features = ["io", "rt"] }
+futures = "0.3"
+chrono = { version = "0.4", default-features = false, features = ["std", "clock"] }
+percent-encoding = "2"
+url = "2"
+parking_lot = "0.12"
+thiserror = "2"
+zeroize = "1"
+regex = "1"
+
+tokio-tungstenite = { version = "0.24", default-features = false, features = ["connect", "handshake"] }
+
+windows-sys = { version = "0.59", features = [
+    "Win32_Foundation",
+    "Win32_Security",
+    "Win32_Security_Cryptography",
+    "Win32_Storage_FileSystem",
+    "Win32_System_Memory",
+    "Win32_System_Threading",
+] }
 
 [profile.release]
 opt-level = 3
