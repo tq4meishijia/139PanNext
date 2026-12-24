@@ -1627,27 +1627,34 @@ def step_A07(ctx: E2EContext) -> str:
 
     timeline: list[str] = []
     recovery_mode = None
+    new_pids_seen: list[int] = []
+
+    def has_new_running_engine() -> bool:
+        # Never accept the stale pre-kill "running" status: aria2 polls every ~1s, so
+        # true restart is proven by a NEW owned aria2c PID (different from killed PID)
+        # together with backend state=running and UI badge=running.
+        st = ctx.invoke("get_download_engine_status", timeout_s=5)
+        state = st.get("state")
+        fresh_pids = sorted({int(c["pid"]) for c in ctx.tracker.owned_candidates() if int(c["pid"]) != kill_pid})
+        badge = ctx.tid("engine-status-badge")
+        ui_running = badge.get_attribute("data-status") == "running" or badge.get_attribute("data-engine-state") == "running"
+        if fresh_pids:
+            new_pids_seen.append(fresh_pids[0])
+        return state == "running" and ui_running and bool(fresh_pids)
+
     t0 = time.monotonic()
-    # Auto-restart observation window: first 5s dense sampling, up to 10s total grace.
+    # Auto-restart observation window: up to 10s total grace.
     while time.monotonic() - t0 < ctx.t(10):
-        state = None
         try:
             st = ctx.invoke("get_download_engine_status", timeout_s=5)
             state = st.get("state")
-            timeline.append(f"{time.monotonic() - t0:.1f}s:{state}")
+            pids_now = sorted({int(c["pid"]) for c in ctx.tracker.owned_candidates() if int(c["pid"]) != kill_pid})
+            timeline.append(f"{time.monotonic() - t0:.1f}s:{state},new_pids={pids_now}")
         except IpcError as exc:
             timeline.append(f"{time.monotonic() - t0:.1f}s:ipc-error({exc.message[:30]})")
-        banner = ctx.tid("aria2-error-banner")
-        banner_visible = banner.count() > 0 and banner.is_visible()
-        badge = ctx.tid("engine-status-badge")
-        ui_running = badge.get_attribute("data-status") == "running" or badge.get_attribute("data-engine-state") == "running"
-        if state == "running" and ui_running:
+        if has_new_running_engine():
             recovery_mode = "自动恢复"
             break
-        if banner_visible and time.monotonic() - t0 >= 2.0:
-            # Allow brief auto-restart attempt, then exercise persistent-banner manual recovery.
-            if time.monotonic() - t0 >= ctx.t(5):
-                break
         ctx.get_page().wait_for_timeout(500)
 
     if recovery_mode is None:
@@ -1665,9 +1672,21 @@ def step_A07(ctx: E2EContext) -> str:
             st = ctx.invoke("get_download_engine_status", timeout_s=5)
             badge = ctx.tid("engine-status-badge")
             ui_ok = badge.get_attribute("data-status") == "running" or badge.get_attribute("data-engine-state") == "running"
-            return st.get("state") == "running" and ui_ok
+            fresh_pids = [int(c["pid"]) for c in ctx.tracker.owned_candidates() if int(c["pid"]) != kill_pid]
+            if fresh_pids:
+                new_pids_seen.append(fresh_pids[0])
+            return st.get("state") == "running" and ui_ok and bool(fresh_pids)
 
-        ctx.wait_until(back_running, 35, "重启后引擎与 UI 徽章恢复 running")
+        ctx.wait_until(back_running, 35, "重启后新 aria2 进程（PID 非旧被杀值）与 UI 徽章均恢复 running")
+
+    # Confirm the new engine process stays alive and responds before enqueueing work.
+    ctx.wait_until(
+        lambda: len([c for c in ctx.tracker.owned_candidates() if int(c["pid"]) != kill_pid]) > 0
+        and ctx.invoke("get_download_engine_status", timeout_s=5).get("state") == "running",
+        15,
+        "恢复后新 aria2 进程稳定运行且 RPC 状态 running",
+        interval=1.0,
+    )
 
     # Verify engine can actually add and complete a new task after recovery.
     assert ctx.server is not None
@@ -1684,7 +1703,7 @@ def step_A07(ctx: E2EContext) -> str:
     ctx.invoke("remove_download", {"gid": gid, "deleteFiles": False})
     ctx.test_gids.discard(gid)
     ctx.screenshot("aria2-engine-recovered.png")
-    return f"强杀本次应用 aria2 PID={kill_pid} 后走「{recovery_mode}」恢复 running，且恢复后真实新增下载任务并完成；状态时间线={timeline[:12]}"
+    return f"强杀本次应用 aria2 PID={kill_pid} 后走「{recovery_mode}」以新 PID={sorted(set(new_pids_seen))[:4]} 恢复 running，且恢复后真实新增下载任务并完成；状态时间线={timeline[:16]}"
 
 
 # ---------------- A08 secret hygiene ---------------- #
@@ -1831,7 +1850,7 @@ def step_A09b(ctx: E2EContext) -> str:
     total_before = page_visible_file_names(ctx)
     ctx.fill(ctx.tid("search-input"), target, "search-input")
     ctx.wait_until(
-        lambda: (lambda names: len(names) >= 1 and len(names) < len(total_before) and all(target.lower() in n.lower() for n in names))(page_visible_file_names()),
+        lambda: (lambda names: len(names) >= 1 and len(names) < len(total_before) and all(target.lower() in n.lower() for n in names))(page_visible_file_names(ctx)),
         10,
         "搜索输入后只显示匹配行",
     )
@@ -1840,7 +1859,7 @@ def step_A09b(ctx: E2EContext) -> str:
         ctx.click(clear_btn, "search-clear-btn")
     else:
         ctx.fill(ctx.tid("search-input"), "", "clear search input")
-    ctx.wait_until(lambda: len(page_visible_file_names()) == len(total_before), 10, "清空搜索恢复行数")
+    ctx.wait_until(lambda: len(page_visible_file_names(ctx)) == len(total_before), 10, "清空搜索恢复行数")
 
     # 2) Multi-select two checkboxes -> batch-bar shows 2.
     for it in remote_items[:2]:
@@ -1954,7 +1973,9 @@ def step_CLEAN(ctx: E2EContext) -> str:
                 listing = ctx.invoke("list_dir", {"path": "/", "domain": "personal_new"}, timeout_s=30)
                 return not any(str(it.get("name", "")).startswith(ctx.run_prefix) for it in listing.get("items", []))
 
-            ctx.wait_until(root_clean, 30, f"/ 下无本轮前缀 {ctx.run_prefix} 目录残留")
+            # Non-empty folders trashed via batchTrash can be removed asynchronously
+            # by CMCC servers (observed disappearing after >30s). Verify up to 120s.
+            ctx.wait_until(root_clean, 120, f"/ 下无本轮前缀 {ctx.run_prefix} 目录残留（窗口120s，兼容非空目录异步回收）", interval=2.0)
             ctx.remote_root_created = False
             notes.append(f"已核验 / 下无本轮测试目录前缀 {ctx.run_prefix} 残留；其它历史 run 目录（若有）未触碰")
         except Exception as exc:
