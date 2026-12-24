@@ -1,32 +1,312 @@
 <script setup lang="ts">
-import { onMounted, ref } from "vue";
-import { invoke } from "@tauri-apps/api/core";
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
+import { getCurrentWindow } from '@tauri-apps/api/window';
+import type { UnlistenFn } from '@tauri-apps/api/event';
+import type { FileItem, NativeDropPayload } from './types/api';
+import { useUiStore } from './stores/ui';
+import { useAuthStore } from './stores/auth';
+import { useFilesStore } from './stores/files';
+import { useDownloadStore } from './stores/downloads';
+import { useTransferStore } from './stores/transfers';
+import { useSettingsStore } from './stores/settings';
+import { listenSafe, pickUploadFiles } from './api/client';
 
-const version = ref("0.1.0");
-onMounted(async () => {
-  try {
-    version.value = await invoke<string>("app_version");
-  } catch {
-    // Browser-only preview fallback.
+import TopToolbar from './components/topbar/TopToolbar.vue';
+import SidebarNav from './components/sidebar/SidebarNav.vue';
+import StatusBar from './components/StatusBar.vue';
+import FilesView from './views/FilesView.vue';
+import DownloadManagerView from './components/download/DownloadManagerView.vue';
+import UploadTasksView from './components/upload/UploadTasksView.vue';
+import TransferDrawer from './components/transfer/TransferDrawer.vue';
+import LoginDialog from './components/auth/LoginDialog.vue';
+import TransferSettingsDialog from './components/settings/TransferSettingsDialog.vue';
+import MkdirDialog from './components/modals/MkdirDialog.vue';
+import MoveCopyDialog from './components/modals/MoveCopyDialog.vue';
+import DeleteConfirmDialog from './components/modals/DeleteConfirmDialog.vue';
+import DirectLinkDialog from './components/modals/DirectLinkDialog.vue';
+import DownloadConfirmDialog from './components/modals/DownloadConfirmDialog.vue';
+import ContextMenu from './components/file/ContextMenu.vue';
+import ToastHost from './components/common/ToastHost.vue';
+import DropUploadOverlay from './components/common/DropUploadOverlay.vue';
+
+const ui = useUiStore();
+const auth = useAuthStore();
+const files = useFilesStore();
+const downloads = useDownloadStore();
+const transfers = useTransferStore();
+const settings = useSettingsStore();
+
+const dragActive = ref(false);
+const mkdirBusy = ref(false);
+const deleteBusy = ref(false);
+
+let unlistenNativeDrop: UnlistenFn | null = null;
+let unlistenDrag: UnlistenFn | null = null;
+let lastDropKey = '';
+let lastDropAt = 0;
+
+const currentSection = computed(() => ui.state.activeSection);
+const mkdirExisting = computed(() => files.state.items.filter((i) => i.isDir).map((i) => i.name));
+const moveTargets = computed(() => files.selectedItems.value);
+const deleteTargets = computed(() =>
+  files.state.deleteItems.length ? files.state.deleteItems : files.selectedItems.value,
+);
+const downloadTargets = computed(() => files.state.downloadConfirmItems);
+
+async function handleDropPaths(paths: string[]) {
+  if (!paths || !paths.length) return;
+  const key = paths.join('|');
+  const now = Date.now();
+  if (key === lastDropKey && now - lastDropAt < 1500) return;
+  lastDropKey = key;
+  lastDropAt = now;
+  if (!files.canWrite.value) {
+    ui.pushToast({ type: 'info', message: '当前存储域仅支持浏览与下载（或请先登录个人云新版）' });
+    return;
   }
+  const ok = await transfers.enqueueUpload(paths, files.currentPath.value);
+  if (ok) ui.pushToast({ type: 'info', message: '已上传到当前目录，进度可在底部传输栏查看' });
+}
+
+async function onMkdirConfirm(name: string) {
+  mkdirBusy.value = true;
+  await files.mkdir(name);
+  mkdirBusy.value = false;
+}
+
+async function onMoveCopyConfirm(target: string) {
+  const mode = files.state.moveCopyMode;
+  if (!mode) return;
+  const ok = await files.moveCopy(moveTargets.value, target, mode === 'copy');
+  if (ok) files.state.moveCopyMode = null;
+}
+
+async function onDeleteConfirm() {
+  if (deleteBusy.value) return;
+  deleteBusy.value = true;
+  await files.removeSelected();
+  deleteBusy.value = false;
+}
+
+async function onDownloadConfirm(dir: string) {
+  const items: FileItem[] = downloadTargets.value;
+  files.state.downloadConfirmOpen = false;
+  await files.downloadFiles(items, dir, true);
+}
+
+function anyModalOpen(): boolean {
+  return Boolean(
+    auth.state.loginDialogOpen ||
+      settings.state.dialogOpen ||
+      files.state.mkdirOpen ||
+      files.state.moveCopyMode ||
+      files.state.deleteOpen ||
+      files.state.downloadConfirmOpen ||
+      files.state.directLink.open,
+  );
+}
+
+async function triggerQuickUpload() {
+  if (!files.canWrite.value) {
+    ui.pushToast({ type: 'info', message: '上传目前仅支持个人云新版（请先登录）' });
+    return;
+  }
+  try {
+    const paths = await pickUploadFiles();
+    if (paths.length) await files.enqueueUploadPaths(paths);
+  } catch {
+    // user cancelled or dialog unavailable
+  }
+}
+
+function onGlobalKeydown(e: KeyboardEvent) {
+  const target = e.target as HTMLElement | null;
+  const inInput = target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable);
+  const key = e.key;
+
+  if ((e.ctrlKey || e.metaKey) && (key === 'f' || key === 'F')) {
+    e.preventDefault();
+    document.querySelector<HTMLInputElement>('[data-testid="search-input"]')?.focus();
+    return;
+  }
+  if ((e.ctrlKey || e.metaKey) && (key === 'b' || key === 'B')) {
+    e.preventDefault();
+    ui.toggleSidebar();
+    return;
+  }
+  if ((e.ctrlKey || e.metaKey) && (key === 'j' || key === 'J')) {
+    e.preventDefault();
+    transfers.toggleDrawer();
+    return;
+  }
+  if (key === 'F5' || ((e.ctrlKey || e.metaKey) && (key === 'r' || key === 'R'))) {
+    e.preventDefault();
+    void files.refresh();
+    return;
+  }
+  if ((e.ctrlKey || e.metaKey) && (key === 'n' || key === 'N')) {
+    e.preventDefault();
+    files.openMkdir();
+    return;
+  }
+  if ((e.ctrlKey || e.metaKey) && (key === 'u' || key === 'U')) {
+    e.preventDefault();
+    void triggerQuickUpload();
+    return;
+  }
+  if (e.altKey && key === 'ArrowLeft') {
+    e.preventDefault();
+    void files.goBack();
+    return;
+  }
+  if (e.altKey && key === 'ArrowRight') {
+    e.preventDefault();
+    void files.goForward();
+    return;
+  }
+  if (key === 'Escape') {
+    if (files.state.renamingId) files.state.renamingId = null;
+    else if (files.state.selectedIds.length && !anyModalOpen()) files.clearSelection();
+    return;
+  }
+  if (key === 'Backspace' && !inInput && !anyModalOpen() && (currentSection.value === 'files' || currentSection.value === 'shares')) {
+    e.preventDefault();
+    if (files.isShareView.value) {
+      if (files.state.share.crumbs.length > 1) void files.navigateShareCrumb(files.state.share.crumbs.length - 2);
+    } else {
+      void files.goUp();
+    }
+  }
+}
+
+onMounted(async () => {
+  ui.initTheme();
+  window.addEventListener('keydown', onGlobalKeydown);
+
+  void auth.fetchStatus().then(() => {
+    if (auth.loggedIn.value) void files.refresh();
+  });
+  void auth.initLoginEvents();
+  void downloads.init();
+  void transfers.init();
+  void settings.load();
+
+  unlistenNativeDrop = await listenSafe<NativeDropPayload>('native-drop', (payload) => {
+    if (payload?.paths?.length) void handleDropPaths(payload.paths);
+  });
+
+  try {
+    unlistenDrag = await getCurrentWindow().onDragDropEvent((event) => {
+      const p = event.payload;
+      if (p.type === 'enter' || p.type === 'over') dragActive.value = true;
+      else if (p.type === 'leave') dragActive.value = false;
+      else if (p.type === 'drop') {
+        dragActive.value = false;
+        void handleDropPaths(p.paths);
+      }
+    });
+  } catch {
+    // Not running inside a Tauri window (browser preview)
+  }
+});
+
+onBeforeUnmount(() => {
+  window.removeEventListener('keydown', onGlobalKeydown);
+  unlistenNativeDrop?.();
+  unlistenDrag?.();
+  downloads.dispose();
+  transfers.dispose();
+  auth.disposeListeners();
 });
 </script>
 
 <template>
-  <main class="boot-shell">
-    <h1>139PanNext</h1>
-    <p>中国移动云盘桌面客户端 · 工程骨架 v{{ version }}</p>
-  </main>
+  <div class="app-shell" @click="ui.closeContextMenu()">
+    <TopToolbar />
+    <div class="app-middle">
+      <SidebarNav />
+      <main class="main-workspace">
+        <DownloadManagerView v-if="currentSection === 'downloads'" />
+        <UploadTasksView v-else-if="currentSection === 'uploads'" />
+        <FilesView v-else />
+        <TransferDrawer />
+      </main>
+    </div>
+    <StatusBar />
+
+    <LoginDialog />
+    <TransferSettingsDialog :open="settings.state.dialogOpen" @close="settings.closeDialog()" />
+    <MkdirDialog
+      :open="files.state.mkdirOpen"
+      :current-path="files.currentPath.value"
+      :existing-names="mkdirExisting"
+      :busy="mkdirBusy"
+      @close="files.state.mkdirOpen = false"
+      @confirm="onMkdirConfirm"
+    />
+    <MoveCopyDialog
+      :open="!!files.state.moveCopyMode"
+      :mode="files.state.moveCopyMode || 'move'"
+      :sources="moveTargets"
+      :current-domain="files.state.domain"
+      :current-path="files.currentPath.value"
+      @close="files.state.moveCopyMode = null"
+      @confirm="onMoveCopyConfirm"
+    />
+    <DeleteConfirmDialog
+      :open="files.state.deleteOpen"
+      :items="deleteTargets"
+      :busy="deleteBusy"
+      @close="files.state.deleteOpen = false"
+      @confirm="onDeleteConfirm"
+    />
+    <DirectLinkDialog
+      :open="files.state.directLink.open"
+      :file-name="files.state.directLink.fileName"
+      :url="files.state.directLink.url"
+      :error="files.state.directLink.error"
+      @close="files.state.directLink.open = false"
+    />
+    <DownloadConfirmDialog
+      :open="files.state.downloadConfirmOpen"
+      :files="downloadTargets"
+      :default-dir="settings.state.settings.defaultDownloadDir"
+      @close="files.state.downloadConfirmOpen = false"
+      @confirm="onDownloadConfirm"
+    />
+
+    <ContextMenu />
+    <ToastHost />
+    <DropUploadOverlay
+      :active="dragActive"
+      :target-path="files.currentPath.value"
+      :disabled="!files.canWrite.value"
+      disabled-reason="当前存储域仅支持浏览与下载（或请先登录个人云新版）"
+    />
+  </div>
 </template>
 
-<style>
-body {
-  margin: 0;
-  font-family: "Segoe UI", "Microsoft YaHei", system-ui, sans-serif;
+<style scoped>
+.app-shell {
+  height: 100dvh;
+  width: 100vw;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--bg);
+  color: var(--ink);
 }
-.boot-shell {
-  max-width: 720px;
-  margin: 15vh auto;
-  padding: 32px;
+.app-middle {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+.main-workspace {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
 }
 </style>

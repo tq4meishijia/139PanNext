@@ -1,0 +1,197 @@
+{
+  "timestamp": "2026-12-24T19:17:00",
+  "scope": "仅静态审计 + 纯本地 127.0.0.1 HTTP 自检；未启动 WebView2/CDP、未连云盘、未上传下载",
+  "checks": {
+    "py_compile": {
+      "status": "PASS",
+      "rc": 0
+    },
+    "cliHelp": {
+      "status": "PASS",
+      "rc": 0
+    },
+    "offlineSelfCheckFlag": {
+      "status": "PASS",
+      "detail": {
+        "timestamp": "2026-12-24T19:17:00",
+        "mode": "offline-self-check (no WebView2/CDP/cloud)",
+        "stepCount": 17,
+        "stepIds": [
+          "A01",
+          "A02",
+          "A03",
+          "A04",
+          "A05a",
+          "A05b",
+          "A05c",
+          "A05d",
+          "A05e",
+          "A06a",
+          "A06b",
+          "A06c",
+          "A06d",
+          "A07",
+          "A08",
+          "A09a",
+          "A09b"
+        ],
+        "localHttp": {
+          "get200": 1048576,
+          "range206Bytes": 100,
+          "range416": true,
+          "concurrencyClients": 4
+        },
+        "status": "PASS",
+        "errors": []
+      }
+    },
+    "localHttpDetailed": {
+      "status": "PASS",
+      "results": {
+        "fullGet200Exact": true,
+        "range0_99_206Exact": true,
+        "invalidRange416": true,
+        "large4MiBStreamedSha256": true,
+        "concurrentDistinctUrlsNoCrossData": true,
+        "elapsedSec": 0.685
+      }
+    },
+    "testidDesignAudit": {
+      "status": "PASS",
+      "designTableCount": 118,
+      "designUniqueCount": 118,
+      "e2eLiteralUsedCount": 57,
+      "orphanTestidsNotInDesign": [],
+      "dynamicTemplateTids": []
+    },
+    "testidFrontendScan": {
+      "status": "PASS",
+      "missingCount": 0,
+      "missingInCurrentSrc": [],
+      "note": "前端仍在并行开发，此处仅记录当前磁盘快照，不改 src"
+    },
+    "ipcCommandAudit": {
+      "status": "PASS",
+      "contractCommandCount": 48,
+      "contractCommandNames": [
+        "add_cloud_downloads",
+        "add_url_downloads",
+        "cancel_transfer",
+        "clear_completed_transfers",
+        "create_folder",
+        "enqueue_download",
+        "enqueue_upload",
+        "get_app_paths",
+        "get_download_dir",
+        "get_download_engine_status",
+        "get_download_url",
+        "get_login_progress",
+        "get_quota",
+        "get_security_info",
+        "get_status",
+        "get_transfer_settings",
+        "import_legacy_config",
+        "list_dir",
+        "list_downloads",
+        "list_transfers",
+        "login_embedded_cancel",
+        "login_embedded_start",
+        "login_external_cancel",
+        "login_external_start",
+        "login_with_authorization",
+        "login_with_mail_cookies",
+        "login_with_password",
+        "logout",
+        "move_items",
+        "open_local_path",
+        "pause_all_downloads",
+        "pause_download",
+        "pause_transfer",
+        "refresh_session",
+        "remove_download",
+        "remove_items",
+        "rename_item",
+        "restart_aria2_engine",
+        "resume_all_downloads",
+        "resume_download",
+        "resume_transfer",
+        "retry_download",
+        "retry_transfer",
+        "set_download_dir",
+        "set_transfer_settings",
+        "share_download_url",
+        "share_list",
+        "validate_download_dir"
+      ],
+      "e2eInvokedDistinctCount": 21,
+      "invokedCommands": [
+        "add_cloud_downloads",
+        "add_url_downloads",
+        "create_folder",
+        "enqueue_upload",
+        "get_app_paths",
+        "get_download_dir",
+        "get_download_engine_status",
+        "get_download_url",
+        "get_quota",
+        "get_security_info",
+        "get_status",
+        "get_transfer_settings",
+        "import_legacy_config",
+        "list_dir",
+        "list_downloads",
+        "list_transfers",
+        "remove_download",
+        "remove_items",
+        "set_download_dir",
+        "set_transfer_settings",
+        "validate_download_dir"
+      ],
+      "unknownCommands": [],
+      "parameterMismatches": []
+    }
+  },
+  "orphanTestids": [],
+  "unknownCommands": [],
+  "parameterMismatches": [],
+  "stepGoals": {
+    "A01": "启动无白屏、4 个主导航可见、无 emoji/紫粉渐变、get_security_info.storageMode=dpapi",
+    "A02": "UI 从旧版配置一键导入登录（fallback 记录告警）、get_status.loggedIn 与配额 total>0",
+    "A03": "自建云端专属目录 CRUD/面包屑/子目录改名/分享空态/personal 无权限中文提示且不残留旧表",
+    "A04": "2MiB 小文件与 110MiB 跨分片大文件上传完成、云端字节数一致、直链可获取（报告脱敏）",
+    "A05a": "手动添加 48MB 限速 URL 到 dirA，名称/大小/进度/速度/状态五要素齐全且 3 次采样进度增长",
+    "A05b": "暂停后本地文件字节基本不增长（容差 64KB），恢复下载完成且 SHA256 与源一致",
+    "A05c": "UI 删除已完成下载任务并确认提示「不会删除已下载」，任务消失且本地文件保留",
+    "A05d": "云盘已上传测试文件通过 add_cloud_downloads 进入 aria2 统一下载列表并下载完成",
+    "A05e": "/test/test-1gb.bin 只读下载前 30s 速度/字节增长验证，完成核大小或超时走 Range206 后如实 skip",
+    "A06a": "UI 保存下载并发=1/上传并发=3，settings.json 与 get_transfer_settings 同步更新",
+    "A06b": "下载并发 1 时 3 任务仅 1 active；UI 改 3 后无需手动恢复 active>=2 热生效",
+    "A06c": "UI 校验并设置默认下载目录 dirB，dir=null 添加任务真实落入 dirB",
+    "A06d": "三类无效路径拒绝保存、弹窗不关闭、红字提示且不污染原目录，恢复备份并发",
+    "A07": "强杀 aria2c 子进程故障注入，验证自动重启（≤2次）或手动重启按钮恢复 running",
+    "A08": "credential.bin 不含明文 token，IPC 返回不含 authorization/rpcSecret，~/.cmcc139.json 指纹不变",
+    "A09a": "主题深浅切换 computed background 改变且 localStorage 139pannext.theme 持久化",
+    "A09b": "搜索过滤、双选批量条、右键菜单、删除二次确认取消后不删除，自有云端目录回收清理",
+    "CLEAN": "最终兜底清理云端 139pannext-e2e- 前缀自有目录、测试下载记录并恢复备份设置"
+  },
+  "runCommands": {
+    "offlineSelfCheck": "cd /d C:\\Users\\Administrator\\agents\\workbuddy\\2026-12-23-22-56-27\\139PanNext && \"C:/tmp/cmcc139-setup/venv-e2e/Scripts/python.exe\" -B tests/e2e/run_e2e.py --self-check",
+    "runWithExe": "\"C:/tmp/cmcc139-setup/venv-e2e/Scripts/python.exe\" -B tests/e2e/run_e2e.py --exe \"C:/full/path/to/139PanNext.exe\" --evidence-dir evidence/e2e-run1",
+    "attachExisting": "\"C:/tmp/cmcc139-setup/venv-e2e/Scripts/python.exe\" -B tests/e2e/run_e2e.py --attach <cdpPort>",
+    "localHttpSelftest": "\"C:/tmp/cmcc139-setup/venv-e2e/Scripts/python.exe\" -B tests/e2e/local_http.py --selftest"
+  },
+  "prerequisites": [
+    "后端 src-tauri 完成编译并产出含全部 47 个 IPC 命令与内建 aria2 的可执行文件",
+    "前端完成编译且 DESIGN.md §7 固定 data-testid 在真实 DOM 渲染（当前缺失清单仅反映构建前快照）",
+    "应用使用独立测试配置环境运行，但 ~/.cmcc139.json 已存在可导入账号且运行前后 mtime/size/SHA256 不变",
+    "本机 Windows 桌面会话已登录、aria2c.exe 随包可用、无全局代理劫持 127.0.0.1（脚本 CDP/本地 HTTP 显式 ProxyHandler({})）",
+    "云端预留 /test/test-1gb.bin（只读，绝不改名删除）；上传下载超时预算预留 ≥10 分钟（110MiB 上传最长 300s，1GB 下载上限 480s）"
+  ],
+  "summary": {
+    "allSelfChecksPass": true,
+    "orphanTestidCount": 0,
+    "unknownCommandCount": 0,
+    "parameterMismatchCount": 0,
+    "note": "参数审计已按未转义 | 分列并区分 ? 可选字段重新核验"
+  }
+}

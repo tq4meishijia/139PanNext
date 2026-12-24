@@ -5,10 +5,11 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "vue-tsc --noEmit && vite build",
+    "build": "node scripts/ensure-aria2.mjs && vue-tsc --noEmit && vite build",
     "preview": "vite preview",
     "test": "vitest run",
-    "tauri": "tauri"
+    "tauri": "tauri",
+    "ensure-aria2": "node scripts/ensure-aria2.mjs"
   },
   "dependencies": {
     "@lucide/vue": "1.96.0",
@@ -23,6 +24,7 @@
     "@tauri-apps/cli": "2.13.1",
     "@types/node": "22.20.8",
     "@vitejs/plugin-vue": "6.1.2",
+    "esbuild": "0.28.2",
     "typescript": "5.9.3",
     "vite": "8.4.5",
     "vitest": "5.1.2",

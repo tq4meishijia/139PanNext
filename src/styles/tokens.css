@@ -1,0 +1,232 @@
+/* src/styles/tokens.css — 139PanNext Design Tokens (Light default + Dark + Density) */
+:root,
+[data-theme="light"] {
+  color-scheme: light;
+
+  /* A1 品牌与主色 */
+  --font-sans: "Segoe UI Variable Text", "Segoe UI", "Microsoft YaHei UI", "Microsoft YaHei", system-ui, sans-serif;
+  --font-mono: "Cascadia Mono", "Consolas", "JetBrains Mono", monospace;
+
+  --accent: #2563eb;              /* 实心主按钮底（配白字 5.17:1） */
+  --accent-hover: #1d4ed8;        /* 主按钮 hover 底 */
+  --accent-active: #1e40af;       /* 主按钮按下底 */
+  --accent-ink: #1d4ed8;          /* 文字态链接/选中文字（on accent-soft 5.85:1） */
+  --accent-soft: #e8f0fe;         /* 选中背景、次级强调底 */
+  --accent-soft-hover: #dcebff;   /* 选中项 hover */
+  --on-accent: #ffffff;
+
+  /* 表面层级 */
+  --bg: #f5f7fa;                  /* 窗口画布/列表底 */
+  --surface: #ffffff;             /* 工具栏、侧栏、表格头、弹窗、卡片 */
+  --surface-hover: #f0f3f8;       /* 行/按钮 hover（中性） */
+  --surface-active: #e3ebf7;      /* 按下/展开导航底 */
+  --surface-inset: #eef2f7;       /* 输入框只读框、进度轨道、面包屑底 */
+  --overlay-backdrop: rgba(15, 23, 42, 0.42);
+
+  /* 描边 */
+  --border: #d8e0eb;              /* 常规面板/输入框 1px 描边 */
+  --border-subtle: #e5eaf2;       /* 表格行分隔、浮层细边 */
+  --border-strong: #b7c3d4;       /* 拖拽/强分组边 */
+
+  /* 文字（全部 ≥4.5:1） */
+  --ink: #1a2333;                 /* 主文字（on bg 14.4 / on surface 15.1） */
+  --ink-secondary: #3f4c5e;       /* 次主文字（on surface 8.4） */
+  --muted: #5b6779;               /* 辅助文字（on bg 5.34 / on surface 5.74） */
+  --placeholder: #5b6779;         /* 占位符同 muted，禁止更浅 */
+  --on-danger: #ffffff;
+
+  /* 语义四件套（背景 + 深文字，对比度均 ≥4.79:1） */
+  --info-bg: #e8f0fe;     --info-ink: #1d4ed8;      /* 5.85 */
+  --success-bg: #f0fdf4;  --success-ink: #15803d;   /* 4.79 */
+  --warning-bg: #fffbeb;  --warning-ink: #b45309;   /* 4.84 */
+  --danger-bg: #fef2f2;   --danger-ink: #b91c1c;    /* 5.91 */
+  --danger: #dc2626;      /* 危险实心按钮底（白字 4.83:1） */
+  --danger-hover: #b91c1c;
+  --success: #15803d;     /* 状态点/进度完成 */
+  --warning: #b45309;     /* 状态点/警示图标（文字用 --warning-ink） */
+
+  /* 文件类型图标固有色（非文字，仅 16px 图标着色） */
+  --icon-folder: #d97706;
+  --icon-folder-fill: #fbbf24;
+  --icon-image: #059669;
+  --icon-video: #2563eb;
+  --icon-audio: #7c3aed;  /* 纯色小图标允许，禁渐变 */
+  --icon-archive: #b45309;
+  --icon-doc: #2563eb;
+  --icon-sheet: #15803d;
+  --icon-generic: #64748b;
+
+  /* 阴影（仅浮层使用） */
+  --shadow-sm: 0 2px 8px rgba(15, 23, 42, 0.08);
+  --shadow-md: 0 8px 24px rgba(15, 23, 42, 0.12), 0 2px 6px rgba(15, 23, 42, 0.06);
+  --shadow-lg: 0 20px 48px rgba(15, 23, 42, 0.18), 0 4px 12px rgba(15, 23, 42, 0.08);
+
+  /* 焦点环 */
+  --focus-ring: 0 0 0 2px var(--surface), 0 0 0 4px #2563eb;
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+
+  --accent: #2563eb;              /* 实心按钮保持 #2563eb 以保证白字 5.17:1 */
+  --accent-hover: #3b82f6;
+  --accent-active: #1d4ed8;
+  --accent-ink: #60a5fa;          /* 深色下文字态主色（on surface 6.71:1） */
+  --accent-soft: #1b2f52;         /* 选中底（配 --accent-ink 5.24:1） */
+  --accent-soft-hover: #223c68;
+  --on-accent: #ffffff;
+
+  --bg: #0f131a;
+  --surface: #171c26;
+  --surface-hover: #1f2633;
+  --surface-active: #263042;
+  --surface-inset: #121721;
+  --overlay-backdrop: rgba(3, 7, 18, 0.62);
+
+  --border: #2c3647;
+  --border-subtle: #232c3a;
+  --border-strong: #43516a;
+
+  --ink: #eef2f8;                 /* on surface 15.19 */
+  --ink-secondary: #c2cad6;       /* on surface 10.33 */
+  --muted: #94a3b8;               /* on surface 6.66 / on bg 7.26 */
+  --placeholder: #94a3b8;
+
+  --info-bg: #172a4d;     --info-ink: #60a5fa;      /* 5.60 */
+  --success-bg: #14291f;  --success-ink: #4ade80;   /* 8.90 */
+  --warning-bg: #2b2416;  --warning-ink: #fbbf24;   /* 9.20 */
+  --danger-bg: #2b1a1e;   --danger-ink: #f87171;    /* 5.98 */
+  --danger: #dc2626;
+  --danger-hover: #ef4444;
+  --success: #4ade80;
+  --warning: #fbbf24;
+
+  --icon-folder: #fbbf24;
+  --icon-folder-fill: #f59e0b;
+  --icon-image: #34d399;
+  --icon-video: #60a5fa;
+  --icon-audio: #a78bfa;
+  --icon-archive: #fbbf24;
+  --icon-doc: #60a5fa;
+  --icon-sheet: #4ade80;
+  --icon-generic: #94a3b8;
+
+  --shadow-sm: 0 2px 8px rgba(0, 0, 0, 0.32);
+  --shadow-md: 0 8px 24px rgba(0, 0, 0, 0.42), 0 2px 6px rgba(0, 0, 0, 0.28);
+  --shadow-lg: 0 20px 48px rgba(0, 0, 0, 0.55), 0 4px 12px rgba(0, 0, 0, 0.35);
+
+  --focus-ring: 0 0 0 2px var(--surface), 0 0 0 4px #60a5fa;
+}
+
+:root {
+  /* A2 结构层：间距（4 的倍数） */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-10: 40px;
+  --space-12: 48px;
+
+  /* 圆角 */
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 10px;
+  --radius-full: 9999px;
+
+  /* 字号（全站仅 5 档，平行内容共用一档） */
+  --text-xs: 12px;   /* 辅助说明、表头、徽章、状态栏 */
+  --text-sm: 13px;   /* 文件列表行、菜单项、表单正文（Operate 基准尺） */
+  --text-md: 14px;   /* 输入框正文、对话框正文、按钮主文案 */
+  --text-lg: 16px;   /* 区块标题、面包屑当前页、工具栏标题 */
+  --text-xl: 20px;   /* 登录对话框标题 / 空状态主标题 */
+
+  --leading-ui: 1.4;
+  --leading-body: 1.55;
+
+  /* 布局常量 */
+  --toolbar-h: 56px;
+  --workbar-h: 48px;
+  --statusbar-h: 28px;
+  --transfer-summary-h: 36px;
+  --transfer-panel-h: 320px;
+  --sidebar-w: 232px;
+  --sidebar-collapsed-w: 60px;
+
+  /* 密度（默认舒适 36px，可在紧凑 32px 与宽松 40px 间切换） */
+  --row-h: 36px;
+  --cell-pad-y: 6px;
+
+  /* 动效 */
+  --dur-fast: 100ms;
+  --dur-base: 150ms;
+  --dur-modal: 200ms;
+  --ease-out: cubic-bezier(0.2, 0, 0, 1);
+
+  /* z-index 固定七层 */
+  --z-base: 0;
+  --z-sticky: 10;       /* 表头吸顶、批量浮动条 */
+  --z-dropdown: 40;     /* 下拉、上下文菜单、tooltip */
+  --z-drawer: 50;       /* 展开传输面板 */
+  --z-modal-backdrop: 80;
+  --z-modal: 90;
+  --z-toast: 120;       /* Toast 永远在最上 */
+  --z-drag-overlay: 130;
+}
+
+[data-density="compact"] {
+  --row-h: 32px;
+  --cell-pad-y: 4px;
+}
+[data-density="comfortable"] {
+  --row-h: 36px;
+  --cell-pad-y: 6px;
+}
+[data-density="relaxed"] {
+  --row-h: 40px;
+  --cell-pad-y: 8px;
+}
+
+/* 全局基础与无障碍 */
+*, *::before, *::after { box-sizing: border-box; }
+html, body, #app { height: 100%; margin: 0; }
+body {
+  font-family: var(--font-sans);
+  font-size: var(--text-sm);
+  line-height: var(--leading-ui);
+  color: var(--ink);
+  background: var(--bg);
+  overflow: hidden;                 /* 桌面工作台由内部区域滚动，禁止整窗滚动 */
+  -webkit-font-smoothing: antialiased;
+  user-select: none;                /* 文件管理器默认不刷蓝文本；输入框/URL 框例外 */
+}
+input, textarea, .selectable-text { user-select: text; }
+button, input, select { font: inherit; color: inherit; }
+.num, td.col-size, td.col-time, .transfer-speed {
+  font-variant-numeric: tabular-nums;  /* 大小/时间/速度数字等宽对齐不跳动 */
+}
+:focus { outline: none; }
+:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+  border-radius: var(--radius-sm);
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+/* 统一细滚动条，内缩不贴边 */
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-thumb {
+  background: var(--border-strong);
+  border: 3px solid transparent;
+  background-clip: padding-box;
+  border-radius: var(--radius-full);
+}
+::-webkit-scrollbar-thumb:hover { background: var(--muted); border: 2px solid transparent; background-clip: padding-box; }
+::-webkit-scrollbar-track { background: transparent; }
