@@ -87,10 +87,11 @@ function onBatchDownload() {
 <style scoped>
 .batch-bar {
   position: absolute;
-  top: var(--space-2);
+  bottom: var(--space-6);
   left: 50%;
   transform: translateX(-50%);
-  z-index: var(--z-sticky);
+  max-width: calc(100% - var(--space-6));
+  z-index: var(--z-dropdown);
   height: 40px;
   padding: 0 var(--space-3);
   border-radius: var(--radius-md);

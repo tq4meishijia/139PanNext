@@ -205,7 +205,7 @@ impl AppState {
             d.personal_host.clear();
             d.family_host.clear();
             d.group_host.clear();
-            d.dir_cache.clear();
+            d.invalidate_dir_cache();
             d.quota_cache = None;
         }
         delete_credential_at(&self.app_data_dir)?;

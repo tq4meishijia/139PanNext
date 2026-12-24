@@ -167,7 +167,7 @@
 
   /* z-index 固定七层 */
   --z-base: 0;
-  --z-sticky: 10;       /* 表头吸顶、批量浮动条 */
+  --z-sticky: 10;       /* 表头吸顶（批量浮动条使用 --z-dropdown 以免被表头遮挡） */
   --z-dropdown: 40;     /* 下拉、上下文菜单、tooltip */
   --z-drawer: 50;       /* 展开传输面板 */
   --z-modal-backdrop: 80;

@@ -473,18 +473,16 @@ impl UploadManager {
         let create_resp = client.signed_post(&format!("{host}/file/create"), Some(create_body), "创建上传任务", 60)
             .await.map_err(|e| to_ipc_err(e))?;
         let data = data_or_empty(&create_resp).clone();
-        if v_bool(data.get("exist")) {
-            return Ok(());
-        }
-        let file_id = v_str(data.get("fileId"));
-        let upload_id = v_str(data.get("uploadId"));
-        let initial_urls = data.get("partInfos").and_then(Value::as_array).cloned();
-        if file_id.is_empty() || upload_id.is_empty() {
-            return Err("ERR_API:创建上传响应缺少 fileId 或 uploadId".into());
-        }
-        let Some(mut urls) = initial_urls else {
-            // partInfos 为 null：服务端秒传完成（rapid_upload）
-            return Ok(());
+        let (file_id, upload_id, mut urls) = match parse_create_upload(&data) {
+            Ok(ParsedCreate::AlreadyDone) => {
+                // `exist: true` or `partInfos: null` (秒传命中): server already
+                // created the file instantly without uploadId; clear cache so UI
+                // reflects the new file on next listing.
+                client.clear_dir_cache();
+                return Ok(());
+            }
+            Ok(ParsedCreate::Multipart { file_id, upload_id, urls }) => (file_id, upload_id, urls),
+            Err(msg) => return Err(msg),
         };
 
         let mut last_sample = (Instant::now(), 0u64);
@@ -666,4 +664,84 @@ async fn sha256_file(path: &Path, ctrl: &TaskControl) -> Result<String, String> 
         hasher.update(&buf[..n]);
     }
     Ok(hex::encode(hasher.finalize()))
+}
+
+#[derive(Debug)]
+enum ParsedCreate {
+    AlreadyDone,
+    Multipart {
+        file_id: String,
+        upload_id: String,
+        urls: Vec<Value>,
+    },
+}
+
+/// Parse `/file/create` response following the verified Python reference client:
+///   - `exist: true` -> file already exists in cloud
+///   - `partInfos` absent or `null` -> rapid upload (秒传) completed server-side;
+///     `uploadId` is intentionally absent in this branch, so it MUST NOT be
+///     required before checking `partInfos`.
+///   - `partInfos` array -> normal multipart upload requiring fileId + uploadId.
+fn parse_create_upload(data: &Value) -> Result<ParsedCreate, String> {
+    if v_bool(data.get("exist")) {
+        return Ok(ParsedCreate::AlreadyDone);
+    }
+    let part_infos = data.get("partInfos");
+    if part_infos.is_none() || part_infos.is_some_and(Value::is_null) {
+        return Ok(ParsedCreate::AlreadyDone);
+    }
+    let Some(urls) = part_infos.and_then(Value::as_array).cloned() else {
+        return Err("ERR_API:创建上传响应 partInfos 格式非法".into());
+    };
+    let file_id = v_str(data.get("fileId"));
+    let upload_id = v_str(data.get("uploadId"));
+    if file_id.is_empty() || upload_id.is_empty() {
+        return Err("ERR_API:创建上传响应缺少 fileId 或 uploadId".into());
+    }
+    Ok(ParsedCreate::Multipart { file_id, upload_id, urls })
+}
+
+#[cfg(test)]
+mod create_response_tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn exist_true_is_done() {
+        assert!(matches!(parse_create_upload(&json!({"exist": true})), Ok(ParsedCreate::AlreadyDone)));
+    }
+
+    #[test]
+    fn rapid_upload_without_upload_id_is_done() {
+        // Exact round-3 response shape: partInfos=null, uploadId absent.
+        let resp = json!({"fileId": "f-123", "uploadId": null, "partInfos": null});
+        assert!(matches!(parse_create_upload(&resp), Ok(ParsedCreate::AlreadyDone)));
+    }
+
+    #[test]
+    fn rapid_upload_missing_part_infos_is_done() {
+        let resp = json!({"fileId": "f-123"});
+        assert!(matches!(parse_create_upload(&resp), Ok(ParsedCreate::AlreadyDone)));
+    }
+
+    #[test]
+    fn normal_multipart_requires_file_id_and_upload_id() {
+        let resp = json!({"fileId": "f-123", "uploadId": "u-456", "partInfos": [{"partNumber": 1, "uploadUrl": "https://example.invalid/p1"}]});
+        match parse_create_upload(&resp) {
+            Ok(ParsedCreate::Multipart { file_id, upload_id, urls }) => {
+                assert_eq!(file_id, "f-123");
+                assert_eq!(upload_id, "u-456");
+                assert_eq!(urls.len(), 1);
+            }
+            other => panic!("expected multipart, got {:?}", other),
+        }
+        let bad = json!({"fileId": "f-123", "partInfos": [{"partNumber": 1}]});
+        assert!(parse_create_upload(&bad).unwrap_err().contains("缺少 fileId 或 uploadId"));
+    }
+
+    #[test]
+    fn malformed_part_infos_is_rejected() {
+        let bad = json!({"fileId": "f-123", "uploadId": "u-456", "partInfos": "oops"});
+        assert!(parse_create_upload(&bad).unwrap_err().contains("partInfos 格式非法"));
+    }
 }

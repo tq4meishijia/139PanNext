@@ -44,7 +44,7 @@ pub async fn list_dir(
             }
         }
         if switched {
-            d.dir_cache.clear();
+            d.invalidate_dir_cache();
         }
     }
     if switched {

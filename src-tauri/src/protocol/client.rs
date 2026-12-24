@@ -61,7 +61,8 @@ pub struct SessionData {
     pub personal_host: String,
     pub family_host: String,
     pub group_host: String,
-    pub dir_cache: HashMap<String, Vec<FileItem>>,
+    pub dir_cache: HashMap<String, (i64, Vec<FileItem>)>,
+    pub cache_epoch: u64,
     pub quota_cache: Option<Quota>,
     pub username: String,
 }
@@ -82,11 +83,26 @@ impl Default for SessionData {
             family_host: String::new(),
             group_host: String::new(),
             dir_cache: HashMap::new(),
+            cache_epoch: 0,
             quota_cache: None,
             username: String::new(),
         }
     }
 }
+
+impl SessionData {
+    /// Invalidate cached directory listings and bump the epoch. In-flight list
+    /// requests capture the epoch before their HTTP call and must NOT write a
+    /// stale pre-invalidation snapshot back into the cache after it completes.
+    pub fn invalidate_dir_cache(&mut self) {
+        self.dir_cache.clear();
+        self.cache_epoch = self.cache_epoch.wrapping_add(1);
+    }
+}
+
+/// Directory listing cache TTL. Bounds staleness for server-side changes made
+/// outside this app (web client, other devices) and guarantees self-healing.
+const DIR_CACHE_TTL_MS: i64 = 8_000;
 
 #[derive(Clone)]
 pub struct CmccClient {
@@ -117,7 +133,7 @@ impl CmccClient {
         data.personal_host.clear();
         data.family_host.clear();
         data.group_host.clear();
-        data.dir_cache.clear();
+        data.invalidate_dir_cache();
         data.quota_cache = None;
         let c = Self::new(data, self.http.clone());
         *c.route_url.write() = self.route_url.read().clone();
@@ -141,7 +157,7 @@ impl CmccClient {
         !self.data.read().authorization.is_empty()
     }
     pub fn clear_dir_cache(&self) {
-        self.data.write().dir_cache.clear();
+        self.data.write().invalidate_dir_cache();
     }
 
     pub fn root_id_for(&self, domain: &str) -> String {
@@ -265,7 +281,7 @@ impl CmccClient {
             d.personal_host = personal;
             d.family_host = family;
             d.group_host = group;
-            d.dir_cache.clear();
+            d.invalidate_dir_cache();
         }
         Ok(resp)
     }
@@ -301,7 +317,20 @@ impl CmccClient {
         let domain = self.domain_type();
         self.ensure_list_ready(&domain).await?;
         let key = self.cache_key(folder_id);
-        if let Some(hit) = self.data.read().dir_cache.get(&key).cloned() {
+        let (epoch, hit) = {
+            let d = self.data.read();
+            let now = crate::protocol::now_ms();
+            let hit = d.dir_cache.get(&key).and_then(|(ts, items)| {
+                let age = now.saturating_sub(*ts);
+                if age >= 0 && age < DIR_CACHE_TTL_MS {
+                    Some(items.clone())
+                } else {
+                    None
+                }
+            });
+            (d.cache_epoch, hit)
+        };
+        if let Some(hit) = hit {
             return Ok(hit);
         }
         let items = match domain.as_str() {
@@ -318,7 +347,12 @@ impl CmccClient {
             "share" => self.list_share_domain(folder_id).await?,
             other => return Err(ApiError::business(format!("不支持的类型：{other}"))),
         };
-        self.data.write().dir_cache.insert(key, items.clone());
+        {
+            let mut d = self.data.write();
+            if d.cache_epoch == epoch {
+                d.dir_cache.insert(key, (crate::protocol::now_ms(), items.clone()));
+            }
+        }
         Ok(items)
     }
 
