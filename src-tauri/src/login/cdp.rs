@@ -129,7 +129,7 @@ impl LoginManager {
         };
         self.set_progress(p.clone());
         let mgr = self.clone();
-        tokio::spawn(async move {
+        tauri::async_runtime::spawn(async move {
             mgr.run_external_flow(token).await;
         });
         p

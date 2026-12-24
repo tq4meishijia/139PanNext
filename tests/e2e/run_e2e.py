@@ -2027,13 +2027,21 @@ def launch_and_connect(ctx: E2EContext):
         prior_args = env.get("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS", "").strip()
         env["WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS"] = (prior_args + " " + extra).strip() if extra not in prior_args else prior_args
         ctx.tracker.baseline_aria2 = aria2_pids()
-        ctx.proc = subprocess.Popen(
-            [str(exe)],
-            cwd=str(exe.parent),
-            env=env,
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-        )
+        log_path = ctx.evidence_dir / "app-stderr.log"
+        ctx._app_log_fp = open(log_path, "wb")
+        ctx.app_stderr_path = log_path
+        try:
+            ctx.proc = subprocess.Popen(
+                [str(exe)],
+                cwd=str(exe.parent),
+                env=env,
+                stdout=ctx._app_log_fp,
+                stderr=ctx._app_log_fp,
+            )
+        except Exception:
+            ctx._app_log_fp.close()
+            ctx._app_log_fp = None
+            raise
         ctx.app_pid = ctx.proc.pid
         ctx.tracker.app_pid = ctx.app_pid
 
@@ -2106,6 +2114,20 @@ def close_launched_app(ctx: E2EContext) -> dict:
                 proc.wait(timeout=10)
     info["appExited"] = proc.poll() is not None
     info["returnCode"] = proc.returncode
+    log_fp = getattr(ctx, "_app_log_fp", None)
+    if log_fp is not None:
+        try:
+            log_fp.close()
+        except Exception:
+            pass
+        ctx._app_log_fp = None
+    stderr_path = getattr(ctx, "app_stderr_path", None)
+    if stderr_path is not None and Path(stderr_path).is_file():
+        try:
+            tail = Path(stderr_path).read_bytes()[-6000:].decode("utf-8", errors="replace")
+            info["stderrTail"] = redact_text(tail, getattr(ctx, "secrets", set()))
+        except Exception:
+            pass
     return info
 
 

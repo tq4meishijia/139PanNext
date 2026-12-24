@@ -38,6 +38,84 @@ struct EngineInner {
     child: Option<Child>,
     rpc: Option<Arc<Aria2RpcClient>>,
     cancel: Option<CancellationToken>,
+    job: Option<JobHandleGuard>,
+}
+
+/// Windows Job Object handle wrapper. Closing the handle while `KILL_ON_JOB_CLOSE`
+/// is active terminates every process in the job — including when the host app is
+/// hard-killed (TerminateProcess / Task Manager / panic), so aria2 never orphans.
+#[cfg(windows)]
+pub struct JobHandleGuard(*mut core::ffi::c_void);
+
+#[cfg(windows)]
+unsafe impl Send for JobHandleGuard {}
+
+#[cfg(windows)]
+unsafe impl Sync for JobHandleGuard {}
+
+#[cfg(windows)]
+impl Drop for JobHandleGuard {
+    fn drop(&mut self) {
+        unsafe {
+            if !self.0.is_null() {
+                windows_sys::Win32::Foundation::CloseHandle(self.0);
+                self.0 = std::ptr::null_mut();
+            }
+        }
+    }
+}
+
+#[cfg(windows)]
+fn assign_kill_on_close_job(child: &Child) -> Option<JobHandleGuard> {
+    use windows_sys::Win32::Foundation::CloseHandle;
+    use windows_sys::Win32::System::JobObjects::{
+        AssignProcessToJobObject, CreateJobObjectW, JobObjectExtendedLimitInformation,
+        SetInformationJobObject, JOBOBJECT_EXTENDED_LIMIT_INFORMATION,
+        JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
+    };
+    use windows_sys::Win32::System::Threading::{
+        OpenProcess, PROCESS_SET_QUOTA, PROCESS_TERMINATE,
+    };
+
+    let pid = child.id()?;
+    unsafe {
+        let job = CreateJobObjectW(std::ptr::null(), std::ptr::null());
+        if job.is_null() {
+            return None;
+        }
+        let mut info: JOBOBJECT_EXTENDED_LIMIT_INFORMATION = std::mem::zeroed();
+        info.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+        let ok = SetInformationJobObject(
+            job,
+            JobObjectExtendedLimitInformation,
+            &mut info as *mut _ as *mut core::ffi::c_void,
+            std::mem::size_of::<JOBOBJECT_EXTENDED_LIMIT_INFORMATION>() as u32,
+        );
+        if ok == 0 {
+            CloseHandle(job);
+            return None;
+        }
+        let proc_h = OpenProcess(PROCESS_SET_QUOTA | PROCESS_TERMINATE, 0, pid);
+        if proc_h.is_null() {
+            CloseHandle(job);
+            return None;
+        }
+        let assigned = AssignProcessToJobObject(job, proc_h);
+        CloseHandle(proc_h);
+        if assigned == 0 {
+            CloseHandle(job);
+            return None;
+        }
+        Some(JobHandleGuard(job))
+    }
+}
+
+#[cfg(not(windows))]
+pub struct JobHandleGuard;
+
+#[cfg(not(windows))]
+fn assign_kill_on_close_job(_child: &Child) -> Option<JobHandleGuard> {
+    None
 }
 
 pub struct Aria2Manager {
@@ -57,7 +135,7 @@ pub struct Aria2Manager {
 impl Aria2Manager {
     pub fn new() -> Self {
         Self {
-            inner: tokio::sync::Mutex::new(EngineInner { child: None, rpc: None, cancel: None }),
+            inner: tokio::sync::Mutex::new(EngineInner { child: None, rpc: None, cancel: None, job: None }),
             status: Mutex::new(DownloadEngineStatus {
                 state: DownloadEngineState::Stopped,
                 message: "下载引擎尚未启动".into(),
@@ -191,6 +269,7 @@ impl Aria2Manager {
             format!("ERR_ARIA2_CONNECT:{msg}")
         })?;
         let mut child = child;
+        let job_guard = assign_kill_on_close_job(&child);
         let rpc = Arc::new(Aria2RpcClient::new(port, &secret));
         let mut ready = false;
         let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
@@ -228,6 +307,7 @@ impl Aria2Manager {
             inner.child = Some(child);
             inner.rpc = Some(rpc.clone());
             inner.cancel = Some(cancel.clone());
+            inner.job = job_guard;
         }
         self.set_status(DownloadEngineState::Running, "aria2 引擎运行正常");
         self.spawn_poll_loop(rpc, cancel);
@@ -276,9 +356,14 @@ pub fn random_hex_secret(bytes: usize) -> String {
 
 impl Aria2Manager {
     async fn stop_process_locked(&self) {
-        let (child_opt, rpc_opt, cancel_opt) = {
+        let (child_opt, rpc_opt, cancel_opt, job_opt) = {
             let mut inner = self.inner.lock().await;
-            (inner.child.take(), inner.rpc.take(), inner.cancel.take())
+            (
+                inner.child.take(),
+                inner.rpc.take(),
+                inner.cancel.take(),
+                inner.job.take(),
+            )
         };
         if let Some(cancel) = cancel_opt {
             cancel.cancel();
@@ -290,6 +375,8 @@ impl Aria2Manager {
             let _ = child.kill().await;
             let _ = child.wait().await;
         }
+        // Close job handle only after child termination is confirmed.
+        drop(job_opt);
     }
 
     pub async fn shutdown_clean(&self) {
@@ -508,7 +595,7 @@ impl Aria2Manager {
 
     fn spawn_poll_loop(self: &Arc<Self>, rpc: Arc<Aria2RpcClient>, cancel: CancellationToken) {
         let weak = Arc::downgrade(self);
-        tokio::spawn(async move {
+        tauri::async_runtime::spawn(async move {
             let mut tick = tokio::time::interval(Duration::from_secs(1));
             loop {
                 tokio::select! {

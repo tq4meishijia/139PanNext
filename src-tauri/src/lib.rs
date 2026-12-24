@@ -33,6 +33,27 @@ fn reveal_main_window(app: &tauri::AppHandle) {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    let mut ctx = tauri::generate_context!();
+    // Debug-only CDP support for real WebView2 E2E: wry overrides WebView2 options args
+    // (which suppresses WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS env). Merge env args into
+    // main window only in debug builds; release binaries strip this out at compile time.
+    #[cfg(debug_assertions)]
+    if let Ok(extra) = std::env::var("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS") {
+        let extra = extra.trim();
+        if !extra.is_empty() {
+            for w in ctx.config_mut().app.windows.iter_mut() {
+                if w.label == "main" {
+                    w.additional_browser_args = Some(format!(
+                        "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection {extra}"
+                    ));
+                    // Unique WebView2 profile per test run avoids 0x8007139F conflicts
+                    // with leftover browser processes from earlier runs.
+                    w.data_directory = Some(format!("webview-cdp-{}", std::process::id()).into());
+                }
+            }
+        }
+    }
+
     let builder = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_notification::init())
@@ -150,7 +171,7 @@ pub fn run() {
             }
         });
 
-    let app = builder.build(tauri::generate_context!()).expect("error while building 139PanNext");
+    let app = builder.build(ctx).expect("error while building 139PanNext");
     let cleaned = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
     app.run(move |handle, event| {
         if matches!(event, RunEvent::Exit | RunEvent::ExitRequested { .. }) {

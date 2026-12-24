@@ -186,7 +186,7 @@ impl AppState {
         let login_app_opt = { let guard = self.login.app.lock(); guard.clone() };
         if let Some(app) = login_app_opt {
             let app2 = app.clone();
-            let _ = tokio::task::spawn_blocking(move || {
+            let _ = tauri::async_runtime::spawn_blocking(move || {
                 let _ = app.run_on_main_thread(move || {
                     if let Some(w) = tauri::Manager::get_webview_window(&app2, "login") {
                         let _ = w.close();

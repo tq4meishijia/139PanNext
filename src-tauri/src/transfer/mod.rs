@@ -321,7 +321,7 @@ impl UploadManager {
 
     pub fn spawn_scheduler(self: &Arc<Self>) {
         let mut settings_rx = self.settings_rx.clone();
-        tokio::spawn({
+        tauri::async_runtime::spawn({
             let this = self.clone();
             async move {
                 let mut interval = tokio::time::interval(Duration::from_millis(300));
@@ -348,7 +348,7 @@ impl UploadManager {
                             break;
                         }
                         let this2 = this.clone();
-                        tokio::spawn(async move {
+                        tauri::async_runtime::spawn(async move {
                             this2.run_task(&id).await;
                             this2.running_count.fetch_sub(1, Ordering::SeqCst);
                             this2.wake.notify_one();

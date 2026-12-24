@@ -34,7 +34,7 @@ impl LoginManager {
 
         let app2 = app.clone();
         let weak = Arc::downgrade(self);
-        let build = tokio::task::spawn_blocking(move || {
+        let build = tauri::async_runtime::spawn_blocking(move || {
             let (tx, rx) = std::sync::mpsc::channel();
             let app_for_main = app2.clone();
             let res = app2.run_on_main_thread(move || {
@@ -48,7 +48,7 @@ impl LoginManager {
         });
 
         let manager = self.clone();
-        tokio::spawn(async move {
+        tauri::async_runtime::spawn(async move {
             let built = match build.await {
                 Ok(r) => r,
                 Err(e) => Err(format!("登录窗口任务异常：{e}")),
@@ -186,7 +186,7 @@ fn open_login_window(app: &AppHandle, app_data_dir: &PathBuf, weak: std::sync::W
 async fn close_login_window(app: &AppHandle) {
     let app2 = app.clone();
     let app3 = app.clone();
-    let _ = tokio::task::spawn_blocking(move || {
+    let _ = tauri::async_runtime::spawn_blocking(move || {
         let _ = app2.run_on_main_thread(move || {
             if let Some(w) = app3.get_webview_window("login") {
                 let _ = w.close();
