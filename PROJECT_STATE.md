@@ -1,21 +1,24 @@
 # PROJECT_STATE — 139PanNext
 
-- 当前阶段：Phase 0/1 工程初始化与方向定案（初始骨架 `v0.1.0` 已提交本地）
-- 档位：全团（跨 Rust 协议重写 + Web 前端 + 原生凭据/登录 + 安装分发 + 全功能验收）
+- 当前阶段：Phase 3 并行实现中（前后端 + E2E 测试三线并行）
+- 档位：全团（Rust 协议 + Tauri 原生 + aria2 内建 + Vue 桌面 UI + 安装分发 + 全功能验收）
 
-## 已完成（路径）
-- `package.json` / `vite.config.ts` / `tsconfig.json`：锁定 Vue 3.5.48 / Vite 8.4.5 / TS 5.9.3 / @tauri-apps/api 2.13.0
-- `src-tauri/Cargo.toml` / `tauri.conf.json`：版本 `0.1.0`，`productName=139PanNext`，NSIS `currentUser` 安装模式
-- 本地 Git 仓库 `main` 分支初始化
+## 已完成（路径与证据）
+- Git/GitHub：`main` 初始提交 `04962fd`（GPG 签名 `G`）已推送到 `https://github.com/tq4meishijia/139PanNext`（Private）
+- 方向契约与设计：`docs/SPEC.md`、`docs/IPC_CONTRACT.md`（47 个命令冻结，含 aria2 扩展与 opener 权限）、`DESIGN.md`（含独立下载管理页与设置弹窗，118 个唯一 testid）
+- 测试基线：`scripts/gen_vectors.py` / `scripts/verify_vectors.py` / `tests/vectors/protocol_vectors.json`（218 条，自检 218/218 通过）/ `docs/QA_PLAN.md`
+- 内建 aria2：`scripts/ensure-aria2.mjs`（官方 1.37.0 双 SHA256 校验，实测 OK）；`tauri.conf.json` 已配 `externalBin`
+- 本地无 VS 编译链：Rust 1.100.1（MSVC）+ `xwin` CRT/SDK + `rust-lld` + 官方 `rc.exe` + `clang --driver-mode=cl` 环境脚本就绪（`C:/tmp/pannext-rust-env.sh`）
 
-## 进行中
-- 后台安装 Rust `stable-x86_64-pc-windows-msvc` 与 VS Build Tools 2022 `VCTools`（`C:\tmp\cmcc139-setup` 安装日志）
-- 等待用户在浏览器完成 GitHub 设备授权后创建 `tq4meishijia/139PanNext`（Private）并推送 `main` 初始提交
+## 进行中（负责人）
+- 后端工程师（`mvp-dev-expert-team-backend`）：`src-tauri/**` 全量 Rust 实现 + 单元/向量/真实 aria2 集成测试
+- 前端工程师（`mvp-dev-expert-team-frontend`）：`src/**` Vue 3 桌面 UI + `vitest` + `npm run build`
+- 测试工程师（`mvp-dev-expert-team-qa-1`）：`tests/e2e/**` 真实 WebView2 CDP 全功能 E2E 套件编写
 
 ## 待决策
-- 无阻塞业务决策（用户已拍板方案 C、仓库名 139PanNext、直接做完并全功能测试后交付）
+- 无阻塞决策。内嵌 WebView2 登录窗口的真实账号交互登录将在窗口可打开后请用户配合完成一次。
 
 ## 下一步（≤3 条）
-1. 【推荐】并行产出 Rust 协议核心 + Tauri 后端与 Vue 3 桌面 UI（严格按冻结的 IPC 契约）
-2. 用 Python `client.py` 做跨语言签名/加解密对拍 + `cargo test` 全绿
-3. 真实账号全功能回归（含 1GB 文件专项、UI 自动化、内嵌登录实测）→ Release exe + NSIS → 推送 `main` 与 `v0.1.0` tag
+1. 【推荐】汇总前后端产物做集成联调，修齐编译/契约差异
+2. 跑 `cargo test` + 218 向量对拍 + `npm run build` + `vitest` 全绿后，产出 Release `.exe` 与 NSIS 安装器
+3. 运行真实账号全功能 E2E（含 aria2 下载管理/并发/路径/异常恢复）+ 请用户实登内嵌登录窗验证免登与 DPAPI → 通过后再提交推送 `main`、打 `v0.1.0` tag 并交付

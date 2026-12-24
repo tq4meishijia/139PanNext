@@ -32,5 +32,6 @@ tests/e2e/playwright-report/
 evidence/
 *.log
 *.part
+src-tauri/binaries/aria2c-*.exe
 __pycache__/
 *.pyc

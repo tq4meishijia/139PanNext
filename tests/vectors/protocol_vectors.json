@@ -1,0 +1,2564 @@
+{
+  "meta": {
+    "source": "client.py",
+    "count": 218,
+    "generatedBy": "scripts/gen_vectors.py"
+  },
+  "cases": [
+    {
+      "kind": "json_dumps",
+      "id": "jd-empty-object",
+      "input": {
+        "value": {}
+      },
+      "expected": "{}"
+    },
+    {
+      "kind": "json_dumps",
+      "id": "jd-empty-array",
+      "input": {
+        "value": []
+      },
+      "expected": "[]"
+    },
+    {
+      "kind": "json_dumps",
+      "id": "jd-empty-string",
+      "input": {
+        "value": ""
+      },
+      "expected": "\"\""
+    },
+    {
+      "kind": "json_dumps",
+      "id": "jd-nested-objects-arrays",
+      "input": {
+        "value": {
+          "b": [
+            {
+              "y": [
+                1,
+                2,
+                {
+                  "x": null
+                }
+              ]
+            },
+            true
+          ],
+          "a": {
+            "k": "v"
+          }
+        }
+      },
+      "expected": "{\"b\":[{\"y\":[1,2,{\"x\":null}]},true],\"a\":{\"k\":\"v\"}}"
+    },
+    {
+      "kind": "json_dumps",
+      "id": "jd-chinese-and-emoji",
+      "input": {
+        "value": {
+          "名称": "中国移动云盘 🚀📁",
+          "emoji": "😀🎉",
+          "text": "中文混排 abc"
+        }
+      },
+      "expected": "{\"名称\":\"中国移动云盘 🚀📁\",\"emoji\":\"😀🎉\",\"text\":\"中文混排 abc\"}"
+    },
+    {
+      "kind": "json_dumps",
+      "id": "jd-special-key-escapes",
+      "input": {
+        "value": {
+          "k\"ey\\line\nnext": "v\"\t\\end\r\n",
+          "引号键": "\"quoted\""
+        }
+      },
+      "expected": "{\"k\\\"ey\\\\line\\nnext\":\"v\\\"\\t\\\\end\\r\\n\",\"引号键\":\"\\\"quoted\\\"\"}"
+    },
+    {
+      "kind": "json_dumps",
+      "id": "jd-html-script-amp-angle",
+      "input": {
+        "value": {
+          "html": "<script>alert('xss')</script>&<b>ok</b>",
+          "raw": "<>&"
+        }
+      },
+      "expected": "{\"html\":\"\\u003cscript\\u003ealert('xss')\\u003c/script\\u003e\\u0026\\u003cb\\u003eok\\u003c/b\\u003e\",\"raw\":\"\\u003c\\u003e\\u0026\"}"
+    },
+    {
+      "kind": "json_dumps",
+      "id": "jd-html-in-key",
+      "input": {
+        "value": {
+          "<key>&value</key>": "<tag>"
+        }
+      },
+      "expected": "{\"\\u003ckey\\u003e\\u0026value\\u003c/key\\u003e\":\"\\u003ctag\\u003e\"}"
+    },
+    {
+      "kind": "json_dumps",
+      "id": "jd-booleans-null-zero",
+      "input": {
+        "value": {
+          "t": true,
+          "f": false,
+          "n": null,
+          "zero": 0,
+          "arr": [
+            false,
+            0,
+            null
+          ]
+        }
+      },
+      "expected": "{\"t\":true,\"f\":false,\"n\":null,\"zero\":0,\"arr\":[false,0,null]}"
+    },
+    {
+      "kind": "json_dumps",
+      "id": "jd-negative-and-large-int",
+      "input": {
+        "value": {
+          "neg": -42,
+          "minI64": -9223372036854775808,
+          "safePlus1": 9007199254740993
+        }
+      },
+      "expected": "{\"neg\":-42,\"minI64\":-9223372036854775808,\"safePlus1\":9007199254740993}"
+    },
+    {
+      "kind": "json_dumps",
+      "id": "jd-slash-percent-plus",
+      "input": {
+        "value": {
+          "url": "https://example.test/a/b%20c?q=1+2&r=/x",
+          "pct": "100%"
+        }
+      },
+      "expected": "{\"url\":\"https://example.test/a/b%20c?q=1+2\\u0026r=/x\",\"pct\":\"100%\"}"
+    },
+    {
+      "kind": "json_dumps",
+      "id": "jd-json-looking-strings-not-parsed",
+      "input": {
+        "value": {
+          "strTrue": "true",
+          "strNum": "123",
+          "strObj": "{\"a\":1}",
+          "strArr": "[1,2]"
+        }
+      },
+      "expected": "{\"strTrue\":\"true\",\"strNum\":\"123\",\"strObj\":\"{\\\"a\\\":1}\",\"strArr\":\"[1,2]\"}"
+    },
+    {
+      "kind": "json_dumps",
+      "id": "jd-unicode-escapes-u2028-u0000",
+      "input": {
+        "value": "line sep end\u0000nul"
+      },
+      "expected": "\"line sep end\\u0000nul\""
+    },
+    {
+      "kind": "json_dumps",
+      "id": "jd-float-values",
+      "input": {
+        "value": {
+          "pi": 1.5,
+          "negHalf": -0.25,
+          "zeroF": 0.0
+        }
+      },
+      "expected": "{\"pi\":1.5,\"negHalf\":-0.25,\"zeroF\":0.0}"
+    },
+    {
+      "kind": "json_dumps",
+      "id": "jd-solidus-unicode-slash",
+      "input": {
+        "value": {
+          "path": "a/b/c",
+          "escSlash": "a\\/b"
+        }
+      },
+      "expected": "{\"path\":\"a/b/c\",\"escSlash\":\"a\\\\/b\"}"
+    },
+    {
+      "kind": "json_dumps",
+      "id": "jd-top-level-string",
+      "input": {
+        "value": "plain <中文> & emoji 🌟"
+      },
+      "expected": "\"plain \\u003c中文\\u003e \\u0026 emoji 🌟\""
+    },
+    {
+      "kind": "json_dumps",
+      "id": "jd-top-level-number",
+      "input": {
+        "value": -9007199254740993
+      },
+      "expected": "-9007199254740993"
+    },
+    {
+      "kind": "json_dumps",
+      "id": "jd-top-level-bool",
+      "input": {
+        "value": false
+      },
+      "expected": "false"
+    },
+    {
+      "kind": "json_dumps",
+      "id": "jd-top-level-null",
+      "input": {
+        "value": null
+      },
+      "expected": "null"
+    },
+    {
+      "kind": "json_dumps",
+      "id": "jd-control-chars-escaped",
+      "input": {
+        "value": {
+          "s": "\b\f\n\r\t\u0001\u001f"
+        }
+      },
+      "expected": "{\"s\":\"\\b\\f\\n\\r\\t\\u0001\\u001f\"}"
+    },
+    {
+      "kind": "sorted_json_stringify",
+      "id": "sj-empty-object",
+      "input": {
+        "value": {}
+      },
+      "expected": "{}"
+    },
+    {
+      "kind": "sorted_json_stringify",
+      "id": "sj-empty-array",
+      "input": {
+        "value": []
+      },
+      "expected": "[]"
+    },
+    {
+      "kind": "sorted_json_stringify",
+      "id": "sj-top-null",
+      "input": {
+        "value": null
+      },
+      "expected": "null"
+    },
+    {
+      "kind": "sorted_json_stringify",
+      "id": "sj-top-bool-true",
+      "input": {
+        "value": true
+      },
+      "expected": "true"
+    },
+    {
+      "kind": "sorted_json_stringify",
+      "id": "sj-top-bool-false",
+      "input": {
+        "value": false
+      },
+      "expected": "false"
+    },
+    {
+      "kind": "sorted_json_stringify",
+      "id": "sj-top-int",
+      "input": {
+        "value": 12345
+      },
+      "expected": "12345"
+    },
+    {
+      "kind": "sorted_json_stringify",
+      "id": "sj-top-negative-int",
+      "input": {
+        "value": -987
+      },
+      "expected": "-987"
+    },
+    {
+      "kind": "sorted_json_stringify",
+      "id": "sj-top-float",
+      "input": {
+        "value": 3.5
+      },
+      "expected": "3.5"
+    },
+    {
+      "kind": "sorted_json_stringify",
+      "id": "sj-unordered-flat-keys",
+      "input": {
+        "value": {
+          "z": 1,
+          "a": 2,
+          "m": 3,
+          "A": 4
+        }
+      },
+      "expected": "{\"A\":4,\"a\":2,\"m\":3,\"z\":1}"
+    },
+    {
+      "kind": "sorted_json_stringify",
+      "id": "sj-unordered-nested-objects",
+      "input": {
+        "value": {
+          "z": {
+            "b": 1,
+            "a": 2
+          },
+          "a": {
+            "d": 4,
+            "c": {
+              "f": 6,
+              "e": 5
+            }
+          }
+        }
+      },
+      "expected": "{\"a\":{\"c\":{\"e\":5,\"f\":6},\"d\":4},\"z\":{\"a\":2,\"b\":1}}"
+    },
+    {
+      "kind": "sorted_json_stringify",
+      "id": "sj-unicode-codepoint-key-order",
+      "input": {
+        "value": {
+          "中": 1,
+          "a": 2,
+          "Z": 3,
+          "😀": 4,
+          "一": 5,
+          "Ä": 6
+        }
+      },
+      "expected": "{\"Z\":3,\"a\":2,\"Ä\":6,\"一\":5,\"中\":1,\"😀\":4}"
+    },
+    {
+      "kind": "sorted_json_stringify",
+      "id": "sj-array-order-preserved",
+      "input": {
+        "value": [
+          "z",
+          "a",
+          3,
+          true,
+          null
+        ]
+      },
+      "expected": "[\"z\",\"a\",3,true,null]",
+      "notes": "数组顺序保持不排；但数组元素若为 JSON 字符串（如 'z' 非 JSON）仍按字符串处理。"
+    },
+    {
+      "kind": "sorted_json_stringify",
+      "id": "sj-array-string-numbers-become-numbers",
+      "input": {
+        "value": [
+          "10",
+          "2",
+          "001",
+          "-3",
+          "1.5"
+        ]
+      },
+      "expected": "[10,2,\"001\",-3,1.5]"
+    },
+    {
+      "kind": "sorted_json_stringify",
+      "id": "sj-string-json-number",
+      "input": {
+        "value": "123"
+      },
+      "expected": "123"
+    },
+    {
+      "kind": "sorted_json_stringify",
+      "id": "sj-string-json-negative-int",
+      "input": {
+        "value": "-12"
+      },
+      "expected": "-12"
+    },
+    {
+      "kind": "sorted_json_stringify",
+      "id": "sj-string-json-bool-true",
+      "input": {
+        "value": "true"
+      },
+      "expected": "true"
+    },
+    {
+      "kind": "sorted_json_stringify",
+      "id": "sj-string-json-bool-false",
+      "input": {
+        "value": "false"
+      },
+      "expected": "false"
+    },
+    {
+      "kind": "sorted_json_stringify",
+      "id": "sj-string-json-null",
+      "input": {
+        "value": "null"
+      },
+      "expected": "null"
+    },
+    {
+      "kind": "sorted_json_stringify",
+      "id": "sj-string-json-array",
+      "input": {
+        "value": "[1,2]"
+      },
+      "expected": "[1,2]"
+    },
+    {
+      "kind": "sorted_json_stringify",
+      "id": "sj-string-json-object-unsorted",
+      "input": {
+        "value": "{\"b\":2,\"a\":1}"
+      },
+      "expected": "{\"a\":1,\"b\":2}"
+    },
+    {
+      "kind": "sorted_json_stringify",
+      "id": "sj-string-json-double-encoded-obj",
+      "input": {
+        "value": "\"{\\\"b\\\":2,\\\"a\\\":1}\""
+      },
+      "expected": "{\"a\":1,\"b\":2}"
+    },
+    {
+      "kind": "sorted_json_stringify",
+      "id": "sj-string-nested-json-string",
+      "input": {
+        "value": "\"x\""
+      },
+      "expected": "\"x\""
+    },
+    {
+      "kind": "sorted_json_stringify",
+      "id": "sj-string-nested-number-string",
+      "input": {
+        "value": "\"123\""
+      },
+      "expected": "123"
+    },
+    {
+      "kind": "sorted_json_stringify",
+      "id": "sj-string-json-with-whitespace",
+      "input": {
+        "value": "  true \n"
+      },
+      "expected": "true"
+    },
+    {
+      "kind": "sorted_json_stringify",
+      "id": "sj-ordinary-string",
+      "input": {
+        "value": "abc"
+      },
+      "expected": "\"abc\""
+    },
+    {
+      "kind": "sorted_json_stringify",
+      "id": "sj-string-chinese-and-html",
+      "input": {
+        "value": "中文 <b>&amp;</b>"
+      },
+      "expected": "\"中文 <b>&amp;</b>\""
+    },
+    {
+      "kind": "sorted_json_stringify",
+      "id": "sj-string-json-failure-trailing-junk",
+      "input": {
+        "value": "123abc"
+      },
+      "expected": "\"123abc\""
+    },
+    {
+      "kind": "sorted_json_stringify",
+      "id": "sj-dict-values-coerce-strings",
+      "input": {
+        "value": {
+          "sTrue": "true",
+          "sNum": "42",
+          "plain": "abc",
+          "sObj": "{\"k\":\"9\"}"
+        }
+      },
+      "expected": "{\"plain\":\"abc\",\"sNum\":42,\"sObj\":{\"k\":9},\"sTrue\":true}"
+    },
+    {
+      "kind": "sorted_json_stringify",
+      "id": "sj-nested-mixed-array-and-dict",
+      "input": {
+        "value": {
+          "list": [
+            "{\"z\":1,\"a\":\"2\"}",
+            "true",
+            "plain"
+          ],
+          "empty": {}
+        }
+      },
+      "expected": "{\"empty\":{},\"list\":[{\"a\":2,\"z\":1},true,\"plain\"]}"
+    },
+    {
+      "kind": "sorted_json_stringify",
+      "id": "sj-key-escaping-quotes-backslash",
+      "input": {
+        "value": {
+          "a\"b": 1,
+          "a\\b": 2,
+          "<tag>": "<&>"
+        }
+      },
+      "expected": "{\"<tag>\":\"<&>\",\"a\\\"b\":1,\"a\\\\b\":2}"
+    },
+    {
+      "kind": "encode_uri_component",
+      "id": "uri-empty",
+      "input": {
+        "value": ""
+      },
+      "expected": ""
+    },
+    {
+      "kind": "encode_uri_component",
+      "id": "uri-ascii-plain",
+      "input": {
+        "value": "abcXYZ0189"
+      },
+      "expected": "abcXYZ0189"
+    },
+    {
+      "kind": "encode_uri_component",
+      "id": "uri-space-is-percent20",
+      "input": {
+        "value": "a b c  4"
+      },
+      "expected": "a%20b%20c%20%204"
+    },
+    {
+      "kind": "encode_uri_component",
+      "id": "uri-sub-delims-preserved",
+      "input": {
+        "value": "!'()*"
+      },
+      "expected": "!'()*"
+    },
+    {
+      "kind": "encode_uri_component",
+      "id": "uri-tilde-dot-underscore-hyphen",
+      "input": {
+        "value": "~._-"
+      },
+      "expected": "~._-"
+    },
+    {
+      "kind": "encode_uri_component",
+      "id": "uri-slash-encoded",
+      "input": {
+        "value": "a/b/c/"
+      },
+      "expected": "a%2Fb%2Fc%2F"
+    },
+    {
+      "kind": "encode_uri_component",
+      "id": "uri-reserved-punct-all-encoded",
+      "input": {
+        "value": ":?&#=+@"
+      },
+      "expected": "%3A%3F%26%23%3D%2B%40"
+    },
+    {
+      "kind": "encode_uri_component",
+      "id": "uri-plus-and-percent",
+      "input": {
+        "value": "a+b%20c%"
+      },
+      "expected": "a%2Bb%2520c%25"
+    },
+    {
+      "kind": "encode_uri_component",
+      "id": "uri-comma-semicolon-dollar-brackets",
+      "input": {
+        "value": ",;$/[]"
+      },
+      "expected": "%2C%3B%24%2F%5B%5D"
+    },
+    {
+      "kind": "encode_uri_component",
+      "id": "uri-query-string",
+      "input": {
+        "value": "key=value&next=/path with space#frag"
+      },
+      "expected": "key%3Dvalue%26next%3D%2Fpath%20with%20space%23frag"
+    },
+    {
+      "kind": "encode_uri_component",
+      "id": "uri-chinese-utf8",
+      "input": {
+        "value": "中国移动云盘"
+      },
+      "expected": "%E4%B8%AD%E5%9B%BD%E7%A7%BB%E5%8A%A8%E4%BA%91%E7%9B%98"
+    },
+    {
+      "kind": "encode_uri_component",
+      "id": "uri-emoji-utf8",
+      "input": {
+        "value": "🚀😀"
+      },
+      "expected": "%F0%9F%9A%80%F0%9F%98%80"
+    },
+    {
+      "kind": "encode_uri_component",
+      "id": "uri-newline-and-tab-control",
+      "input": {
+        "value": "line1\nline2\tcol"
+      },
+      "expected": "line1%0Aline2%09col"
+    },
+    {
+      "kind": "encode_uri_component",
+      "id": "uri-nul-byte",
+      "input": {
+        "value": "a\u0000b"
+      },
+      "expected": "a%00b"
+    },
+    {
+      "kind": "encode_uri_component",
+      "id": "uri-already-encoded-percent",
+      "input": {
+        "value": "%2F%20%2f"
+      },
+      "expected": "%252F%2520%252f"
+    },
+    {
+      "kind": "encode_uri_component",
+      "id": "uri-long-chinese-filename-space-amp",
+      "input": {
+        "value": "2026 年度中国移动云盘 备份资料 & 照片合集 (最终版) #1.zip"
+      },
+      "expected": "2026%20%E5%B9%B4%E5%BA%A6%E4%B8%AD%E5%9B%BD%E7%A7%BB%E5%8A%A8%E4%BA%91%E7%9B%98%20%E5%A4%87%E4%BB%BD%E8%B5%84%E6%96%99%20%26%20%E7%85%A7%E7%89%87%E5%90%88%E9%9B%86%20(%E6%9C%80%E7%BB%88%E7%89%88)%20%231.zip"
+    },
+    {
+      "kind": "encode_uri_component",
+      "id": "uri-mixed-safe-reserved",
+      "input": {
+        "value": "a!b*c'd(e)f/g:h?i&j=k+l@m~n"
+      },
+      "expected": "a!b*c'd(e)f%2Fg%3Ah%3Fi%26j%3Dk%2Bl%40m~n"
+    },
+    {
+      "kind": "cal_sign",
+      "id": "sign-empty-body",
+      "input": {
+        "body": "",
+        "ts": "2026-12-23 22:00:00",
+        "rand": "0123456789abcdef"
+      },
+      "expected": "57DAE0E61A0A2553221ED6DFD0E4F7FB"
+    },
+    {
+      "kind": "cal_sign",
+      "id": "sign-empty-json-object",
+      "input": {
+        "body": "{}",
+        "ts": "2026-12-23 22:00:01",
+        "rand": "ABCDEFGHIJKLMNOP"
+      },
+      "expected": "EB3F084BFD76C8906FC32AFEA9E72FE8"
+    },
+    {
+      "kind": "cal_sign",
+      "id": "sign-simple-list-body",
+      "input": {
+        "body": "{\"pageSize\":100,\"parentFileId\":\"/\"}",
+        "ts": "2026-01-01 00:00:00",
+        "rand": "zyxwvutsrqponmlk"
+      },
+      "expected": "6760AB8B0A93DF2718778532B67FA13F"
+    },
+    {
+      "kind": "cal_sign",
+      "id": "sign-chinese-body",
+      "input": {
+        "body": "{\"name\":\"中国移动测试文件夹\",\"size\":123}",
+        "ts": "2026-02-28 23:59:59",
+        "rand": "a1b2c3d4e5f6g7h8"
+      },
+      "expected": "8E9E95854A8397F1DED1B846AE7DB5E8"
+    },
+    {
+      "kind": "cal_sign",
+      "id": "sign-html-chars-body",
+      "input": {
+        "body": "{\"html\":\"<a>&</a>\",\"v\":1}",
+        "ts": "2026-12-24 08:30:15",
+        "rand": "0123456789abcdef"
+      },
+      "expected": "63CCF3EF2EBD0136913FFC341F861C44"
+    },
+    {
+      "kind": "cal_sign",
+      "id": "sign-special-chars-heavy",
+      "input": {
+        "body": "!@#$%^&*()_+-=[]{}|;:'\",.<>/?`~\\\" \n\t",
+        "ts": "2026-12-23 22:00:00",
+        "rand": "ABCDEFGHIJKLMNOP"
+      },
+      "expected": "99F1E7122D49C5611EA29BE841ED1BD8"
+    },
+    {
+      "kind": "cal_sign",
+      "id": "sign-unordered-numeric-keys",
+      "input": {
+        "body": "{\"10\":\"ten\",\"2\":\"two\",\"1\":\"one\",\"b\":\"B\",\"a\":\"A\"}",
+        "ts": "2026-12-23 22:00:01",
+        "rand": "zyxwvutsrqponmlk"
+      },
+      "expected": "44F22959D120C061C778A925209FDCFF"
+    },
+    {
+      "kind": "cal_sign",
+      "id": "sign-percent-and-plus-body",
+      "input": {
+        "body": "{\"q\":\"a+b%c%20\",\"path\":\"/a/b\"}",
+        "ts": "2026-01-01 00:00:00",
+        "rand": "a1b2c3d4e5f6g7h8"
+      },
+      "expected": "C6392173216278123E748AA5ADDCABAC"
+    },
+    {
+      "kind": "cal_sign",
+      "id": "sign-already-json-dumped-html",
+      "input": {
+        "body": "{\"x\":\"\\u003ctag\\u003e\\u0026\",\"y\":\"中文\"}",
+        "ts": "2026-02-28 23:59:59",
+        "rand": "0123456789abcdef"
+      },
+      "expected": "AF7C66660583E8647D20C6019C9EA9AA"
+    },
+    {
+      "kind": "cal_sign",
+      "id": "sign-sorted-json-stringify-body",
+      "input": {
+        "body": "{\"a\":{\"k\":true},\"z\":123}",
+        "ts": "2026-12-24 08:30:15",
+        "rand": "ABCDEFGHIJKLMNOP"
+      },
+      "expected": "745974FBBD25614BC4F38AE166429EF2"
+    },
+    {
+      "kind": "cal_sign",
+      "id": "sign-long-payload-repeat",
+      "input": {
+        "body": "abcXYZ019%abcXYZ019%abcXYZ019%abcXYZ019%abcXYZ019%abcXYZ019%abcXYZ019%abcXYZ019%abcXYZ019%abcXYZ019%abcXYZ019%abcXYZ019%abcXYZ019%abcXYZ019%abcXYZ019%abcXYZ019%abcXYZ019%abcXYZ019%abcXYZ019%abcXYZ019%abcXYZ019%abcXYZ019%abcXYZ019%abcXYZ019%abcXYZ019%abcXYZ019%abcXYZ019%abcXYZ019%abcXYZ019%abcXYZ019%abcXYZ019%abcXYZ019%abcXYZ019%abcXYZ019%abcXYZ019%abcXYZ019%abcXYZ019%abcXYZ019%abcXYZ019%abcXYZ019%",
+        "ts": "2026-12-23 22:00:00",
+        "rand": "zyxwvutsrqponmlk"
+      },
+      "expected": "5734ADCAC4274C5CCAB7CE8D681EBD26"
+    },
+    {
+      "kind": "cal_sign",
+      "id": "sign-emoji-utf8-body",
+      "input": {
+        "body": "{\"emoji\":\"🚀😀\",\"cn\":\"云盘\"}",
+        "ts": "2026-12-23 22:00:01",
+        "rand": "a1b2c3d4e5f6g7h8"
+      },
+      "expected": "2A87D087554D81E1021D564B07791A21"
+    },
+    {
+      "kind": "cal_sign",
+      "id": "sign-spaces-and-case-sensitive",
+      "input": {
+        "body": "{\"A\":\"a\",\"a\":\"A\",\"b\":\" \"}",
+        "ts": "2026-01-01 00:00:00",
+        "rand": "0123456789abcdef"
+      },
+      "expected": "CCAAD2F327D9A8D9BEFF85FEFA29B409"
+    },
+    {
+      "kind": "cal_sign",
+      "id": "sign-null-and-arrays",
+      "input": {
+        "body": "{\"data\":null,\"items\":[1,true,\"x\"]}",
+        "ts": "2026-02-28 23:59:59",
+        "rand": "ABCDEFGHIJKLMNOP"
+      },
+      "expected": "F9226F052E303FC2B34C973A268BFEF0"
+    },
+    {
+      "kind": "cal_sign",
+      "id": "sign-extra-00",
+      "input": {
+        "body": "{\"idx\":0,\"name\":\"批量校验 0\",\"pad\":0}",
+        "ts": "2026-11-10 12:34:10",
+        "rand": "RAND000000000000"
+      },
+      "expected": "F2307FC423A4A770BFD3456729FC0040"
+    },
+    {
+      "kind": "cal_sign",
+      "id": "sign-extra-01",
+      "input": {
+        "body": "{\"idx\":1,\"name\":\"批量校验 1\",\"pad\":7}",
+        "ts": "2026-11-11 12:34:11",
+        "rand": "RAND000000000001"
+      },
+      "expected": "573B373B2E1805A5FD043594E8515942"
+    },
+    {
+      "kind": "cal_sign",
+      "id": "sign-extra-02",
+      "input": {
+        "body": "{\"idx\":2,\"name\":\"批量校验 2\",\"pad\":14}",
+        "ts": "2026-11-12 12:34:12",
+        "rand": "RAND000000000002"
+      },
+      "expected": "4E37D8AA14F39FFE2C955355A7F4181C"
+    },
+    {
+      "kind": "cal_sign",
+      "id": "sign-extra-03",
+      "input": {
+        "body": "{\"idx\":3,\"name\":\"批量校验 3\",\"pad\":21}",
+        "ts": "2026-11-13 12:34:13",
+        "rand": "RAND000000000003"
+      },
+      "expected": "0CA136C1AB8BFBD60F05124930682D1E"
+    },
+    {
+      "kind": "cal_sign",
+      "id": "sign-extra-04",
+      "input": {
+        "body": "{\"idx\":4,\"name\":\"批量校验 4\",\"pad\":28}",
+        "ts": "2026-11-14 12:34:14",
+        "rand": "RAND000000000004"
+      },
+      "expected": "FC7AE32D4B266559953F7F49A9EDCFB0"
+    },
+    {
+      "kind": "cal_sign",
+      "id": "sign-extra-05",
+      "input": {
+        "body": "{\"idx\":5,\"name\":\"批量校验 5\",\"pad\":35}",
+        "ts": "2026-11-15 12:34:15",
+        "rand": "RAND000000000005"
+      },
+      "expected": "C24F0821D96F91D8EAFF38D357914522"
+    },
+    {
+      "kind": "cal_sign",
+      "id": "sign-extra-06",
+      "input": {
+        "body": "{\"idx\":6,\"name\":\"批量校验 6\",\"pad\":42}",
+        "ts": "2026-11-16 12:34:16",
+        "rand": "RAND000000000006"
+      },
+      "expected": "34B2EC1B1811D2192C40EABE20181582"
+    },
+    {
+      "kind": "cal_sign",
+      "id": "sign-extra-07",
+      "input": {
+        "body": "{\"idx\":7,\"name\":\"批量校验 7\",\"pad\":49}",
+        "ts": "2026-11-17 12:34:17",
+        "rand": "RAND000000000007"
+      },
+      "expected": "15B46DD40E4C61B22BBC8D2D02B7D3A2"
+    },
+    {
+      "kind": "crypto",
+      "id": "crypto-cbc-enc-empty-key1-iv-fixed",
+      "input": {
+        "op": "aes_cbc_encrypt_hex",
+        "keyId": "KEY_HEX_1",
+        "keyHex": "73634235495062495331515373756c734e7253306c673d3d",
+        "ivHex": "00112233445566778899aabbccddeeff",
+        "plainHex": ""
+      },
+      "expected": "e202ba01296bf6357794614b0c1ef86b"
+    },
+    {
+      "kind": "crypto",
+      "id": "crypto-cbc-dec-empty-key1-iv-fixed",
+      "input": {
+        "op": "aes_cbc_decrypt_hex",
+        "keyId": "KEY_HEX_1",
+        "keyHex": "73634235495062495331515373756c734e7253306c673d3d",
+        "ivHex": "00112233445566778899aabbccddeeff",
+        "cipherHex": "e202ba01296bf6357794614b0c1ef86b"
+      },
+      "expected": ""
+    },
+    {
+      "kind": "crypto",
+      "id": "crypto-cbc-enc-empty-range24-iv-alt",
+      "input": {
+        "op": "aes_cbc_encrypt_hex",
+        "keyId": "bytes_range_24",
+        "keyHex": "000102030405060708090a0b0c0d0e0f1011121314151617",
+        "ivHex": "ffeeddccbbaa99887766554433221100",
+        "plainHex": ""
+      },
+      "expected": "4571e61b8dda60376fbc4c44ed07c1ef"
+    },
+    {
+      "kind": "crypto",
+      "id": "crypto-cbc-dec-empty-range24-iv-alt",
+      "input": {
+        "op": "aes_cbc_decrypt_hex",
+        "keyId": "bytes_range_24",
+        "keyHex": "000102030405060708090a0b0c0d0e0f1011121314151617",
+        "ivHex": "ffeeddccbbaa99887766554433221100",
+        "cipherHex": "4571e61b8dda60376fbc4c44ed07c1ef"
+      },
+      "expected": ""
+    },
+    {
+      "kind": "crypto",
+      "id": "crypto-cbc-enc-exact-16b-key1-iv-fixed",
+      "input": {
+        "op": "aes_cbc_encrypt_hex",
+        "keyId": "KEY_HEX_1",
+        "keyHex": "73634235495062495331515373756c734e7253306c673d3d",
+        "ivHex": "00112233445566778899aabbccddeeff",
+        "plainHex": "30313233343536373839616263646566"
+      },
+      "expected": "7f09b14f72e1be1100c33f87517819b298dd132e964b8cd2592a758af425c97e"
+    },
+    {
+      "kind": "crypto",
+      "id": "crypto-cbc-dec-exact-16b-key1-iv-fixed",
+      "input": {
+        "op": "aes_cbc_decrypt_hex",
+        "keyId": "KEY_HEX_1",
+        "keyHex": "73634235495062495331515373756c734e7253306c673d3d",
+        "ivHex": "00112233445566778899aabbccddeeff",
+        "cipherHex": "7f09b14f72e1be1100c33f87517819b298dd132e964b8cd2592a758af425c97e"
+      },
+      "expected": "30313233343536373839616263646566"
+    },
+    {
+      "kind": "crypto",
+      "id": "crypto-cbc-enc-exact-16b-range24-iv-alt",
+      "input": {
+        "op": "aes_cbc_encrypt_hex",
+        "keyId": "bytes_range_24",
+        "keyHex": "000102030405060708090a0b0c0d0e0f1011121314151617",
+        "ivHex": "ffeeddccbbaa99887766554433221100",
+        "plainHex": "30313233343536373839616263646566"
+      },
+      "expected": "e9e7f440e1f9c06c86633c308e526d6865a3040629b7adfab465846d36cf24bd"
+    },
+    {
+      "kind": "crypto",
+      "id": "crypto-cbc-dec-exact-16b-range24-iv-alt",
+      "input": {
+        "op": "aes_cbc_decrypt_hex",
+        "keyId": "bytes_range_24",
+        "keyHex": "000102030405060708090a0b0c0d0e0f1011121314151617",
+        "ivHex": "ffeeddccbbaa99887766554433221100",
+        "cipherHex": "e9e7f440e1f9c06c86633c308e526d6865a3040629b7adfab465846d36cf24bd"
+      },
+      "expected": "30313233343536373839616263646566"
+    },
+    {
+      "kind": "crypto",
+      "id": "crypto-cbc-enc-exact-32b-key1-iv-fixed",
+      "input": {
+        "op": "aes_cbc_encrypt_hex",
+        "keyId": "KEY_HEX_1",
+        "keyHex": "73634235495062495331515373756c734e7253306c673d3d",
+        "ivHex": "00112233445566778899aabbccddeeff",
+        "plainHex": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f"
+      },
+      "expected": "521d1d2e0c49fe852bafe3897ce0ee8670df865006278805e9ea9d7c6e6f7dd8f515a3c3ce24a43e717a02e1c762614e"
+    },
+    {
+      "kind": "crypto",
+      "id": "crypto-cbc-dec-exact-32b-key1-iv-fixed",
+      "input": {
+        "op": "aes_cbc_decrypt_hex",
+        "keyId": "KEY_HEX_1",
+        "keyHex": "73634235495062495331515373756c734e7253306c673d3d",
+        "ivHex": "00112233445566778899aabbccddeeff",
+        "cipherHex": "521d1d2e0c49fe852bafe3897ce0ee8670df865006278805e9ea9d7c6e6f7dd8f515a3c3ce24a43e717a02e1c762614e"
+      },
+      "expected": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f"
+    },
+    {
+      "kind": "crypto",
+      "id": "crypto-cbc-enc-exact-32b-range24-iv-alt",
+      "input": {
+        "op": "aes_cbc_encrypt_hex",
+        "keyId": "bytes_range_24",
+        "keyHex": "000102030405060708090a0b0c0d0e0f1011121314151617",
+        "ivHex": "ffeeddccbbaa99887766554433221100",
+        "plainHex": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f"
+      },
+      "expected": "aa809164abbdcebc4fd3bdaa6ce012ac62821eb297a29409b290f2ec0be9ba7b94bcf175040f2752b725a2335e7bbaf1"
+    },
+    {
+      "kind": "crypto",
+      "id": "crypto-cbc-dec-exact-32b-range24-iv-alt",
+      "input": {
+        "op": "aes_cbc_decrypt_hex",
+        "keyId": "bytes_range_24",
+        "keyHex": "000102030405060708090a0b0c0d0e0f1011121314151617",
+        "ivHex": "ffeeddccbbaa99887766554433221100",
+        "cipherHex": "aa809164abbdcebc4fd3bdaa6ce012ac62821eb297a29409b290f2ec0be9ba7b94bcf175040f2752b725a2335e7bbaf1"
+      },
+      "expected": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f"
+    },
+    {
+      "kind": "crypto",
+      "id": "crypto-cbc-enc-non-multiple-key1-iv-fixed",
+      "input": {
+        "op": "aes_cbc_encrypt_hex",
+        "keyId": "KEY_HEX_1",
+        "keyHex": "73634235495062495331515373756c734e7253306c673d3d",
+        "ivHex": "00112233445566778899aabbccddeeff",
+        "plainHex": "68656c6c6f2031333920636c6f75642c206c656e677468213d3136"
+      },
+      "expected": "16d79136eec6045ae53bd8d266e710bfaf139ce4959a90b3f697079980f7093d"
+    },
+    {
+      "kind": "crypto",
+      "id": "crypto-cbc-dec-non-multiple-key1-iv-fixed",
+      "input": {
+        "op": "aes_cbc_decrypt_hex",
+        "keyId": "KEY_HEX_1",
+        "keyHex": "73634235495062495331515373756c734e7253306c673d3d",
+        "ivHex": "00112233445566778899aabbccddeeff",
+        "cipherHex": "16d79136eec6045ae53bd8d266e710bfaf139ce4959a90b3f697079980f7093d"
+      },
+      "expected": "68656c6c6f2031333920636c6f75642c206c656e677468213d3136"
+    },
+    {
+      "kind": "crypto",
+      "id": "crypto-cbc-enc-non-multiple-range24-iv-alt",
+      "input": {
+        "op": "aes_cbc_encrypt_hex",
+        "keyId": "bytes_range_24",
+        "keyHex": "000102030405060708090a0b0c0d0e0f1011121314151617",
+        "ivHex": "ffeeddccbbaa99887766554433221100",
+        "plainHex": "68656c6c6f2031333920636c6f75642c206c656e677468213d3136"
+      },
+      "expected": "81b1e5605615d19bb82d18be4a5f3eac178ad83d6f48d96f4a02431815b71b82"
+    },
+    {
+      "kind": "crypto",
+      "id": "crypto-cbc-dec-non-multiple-range24-iv-alt",
+      "input": {
+        "op": "aes_cbc_decrypt_hex",
+        "keyId": "bytes_range_24",
+        "keyHex": "000102030405060708090a0b0c0d0e0f1011121314151617",
+        "ivHex": "ffeeddccbbaa99887766554433221100",
+        "cipherHex": "81b1e5605615d19bb82d18be4a5f3eac178ad83d6f48d96f4a02431815b71b82"
+      },
+      "expected": "68656c6c6f2031333920636c6f75642c206c656e677468213d3136"
+    },
+    {
+      "kind": "crypto",
+      "id": "crypto-cbc-enc-chinese-utf8-key1-iv-fixed",
+      "input": {
+        "op": "aes_cbc_encrypt_hex",
+        "keyId": "KEY_HEX_1",
+        "keyHex": "73634235495062495331515373756c734e7253306c673d3d",
+        "ivHex": "00112233445566778899aabbccddeeff",
+        "plainHex": "e4b8ade59bbde7a7bbe58aa8e4ba91e79b98efbc9ae4b8aae4babae4ba91e4b88ee5aeb6e5baade4ba91e58d8fe8aeaee6b58be8af9520f09f9a80"
+      },
+      "expected": "00846bd4130369fc4be83ddad5d73a3446ad03f92b77339017e008daf275b20a7113397802b8c93a4e84fea88da4588508fd90550c5e179fe01b0ca938be0e2e"
+    },
+    {
+      "kind": "crypto",
+      "id": "crypto-cbc-dec-chinese-utf8-key1-iv-fixed",
+      "input": {
+        "op": "aes_cbc_decrypt_hex",
+        "keyId": "KEY_HEX_1",
+        "keyHex": "73634235495062495331515373756c734e7253306c673d3d",
+        "ivHex": "00112233445566778899aabbccddeeff",
+        "cipherHex": "00846bd4130369fc4be83ddad5d73a3446ad03f92b77339017e008daf275b20a7113397802b8c93a4e84fea88da4588508fd90550c5e179fe01b0ca938be0e2e"
+      },
+      "expected": "e4b8ade59bbde7a7bbe58aa8e4ba91e79b98efbc9ae4b8aae4babae4ba91e4b88ee5aeb6e5baade4ba91e58d8fe8aeaee6b58be8af9520f09f9a80"
+    },
+    {
+      "kind": "crypto",
+      "id": "crypto-cbc-enc-chinese-utf8-range24-iv-alt",
+      "input": {
+        "op": "aes_cbc_encrypt_hex",
+        "keyId": "bytes_range_24",
+        "keyHex": "000102030405060708090a0b0c0d0e0f1011121314151617",
+        "ivHex": "ffeeddccbbaa99887766554433221100",
+        "plainHex": "e4b8ade59bbde7a7bbe58aa8e4ba91e79b98efbc9ae4b8aae4babae4ba91e4b88ee5aeb6e5baade4ba91e58d8fe8aeaee6b58be8af9520f09f9a80"
+      },
+      "expected": "a2436198fd3382bdfe7f13ccf4a2bd544094f7f8a3adb961f4573d7902898539a769aff67c3d3d6a835803da95ea67382e65154b2556f5f19c6ba3221125161b"
+    },
+    {
+      "kind": "crypto",
+      "id": "crypto-cbc-dec-chinese-utf8-range24-iv-alt",
+      "input": {
+        "op": "aes_cbc_decrypt_hex",
+        "keyId": "bytes_range_24",
+        "keyHex": "000102030405060708090a0b0c0d0e0f1011121314151617",
+        "ivHex": "ffeeddccbbaa99887766554433221100",
+        "cipherHex": "a2436198fd3382bdfe7f13ccf4a2bd544094f7f8a3adb961f4573d7902898539a769aff67c3d3d6a835803da95ea67382e65154b2556f5f19c6ba3221125161b"
+      },
+      "expected": "e4b8ade59bbde7a7bbe58aa8e4ba91e79b98efbc9ae4b8aae4babae4ba91e4b88ee5aeb6e5baade4ba91e58d8fe8aeaee6b58be8af9520f09f9a80"
+    },
+    {
+      "kind": "crypto",
+      "id": "crypto-cbc-enc-binary-all-bytes-key1-iv-fixed",
+      "input": {
+        "op": "aes_cbc_encrypt_hex",
+        "keyId": "KEY_HEX_1",
+        "keyHex": "73634235495062495331515373756c734e7253306c673d3d",
+        "ivHex": "00112233445566778899aabbccddeeff",
+        "plainHex": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9fa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebfc0c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d8d9dadbdcdddedfe0e1e2e3e4e5e6e7e8e9eaebecedeeeff0f1f2f3f4f5f6f7f8f9fafbfcfdfeff"
+      },
+      "expected": "521d1d2e0c49fe852bafe3897ce0ee8670df865006278805e9ea9d7c6e6f7dd81c09954cebd41ff8a98ba24e7e588f48395facf204fb00d17ba119ef9880e01b7813dfcec0f07eb634e7aad1d55ea53173e7df93bdd5635a96d5881d81d921ae722ffcc1e0b84b6a7cd0adc815c03ab1a76eede6593693dcede5b32d71de8e21e9e32618e5542300e5bb77f44ba6f93e008577ad26e428b84d1248cf0e7c4745c8d030fc7af2742ba98fed3b659b45ae7d8f244df3280742d2684defb30fab0222f97e995d4907e055104722f3dee81a26c53639c5b03def53a75e65f7b2e55cc51fe57e8e6b123c14732511c3213f1f0d6a32d9eab4396031c7717d88802fec0e3f3ada6bb8caee136b323f89da37e3"
+    },
+    {
+      "kind": "crypto",
+      "id": "crypto-cbc-dec-binary-all-bytes-key1-iv-fixed",
+      "input": {
+        "op": "aes_cbc_decrypt_hex",
+        "keyId": "KEY_HEX_1",
+        "keyHex": "73634235495062495331515373756c734e7253306c673d3d",
+        "ivHex": "00112233445566778899aabbccddeeff",
+        "cipherHex": "521d1d2e0c49fe852bafe3897ce0ee8670df865006278805e9ea9d7c6e6f7dd81c09954cebd41ff8a98ba24e7e588f48395facf204fb00d17ba119ef9880e01b7813dfcec0f07eb634e7aad1d55ea53173e7df93bdd5635a96d5881d81d921ae722ffcc1e0b84b6a7cd0adc815c03ab1a76eede6593693dcede5b32d71de8e21e9e32618e5542300e5bb77f44ba6f93e008577ad26e428b84d1248cf0e7c4745c8d030fc7af2742ba98fed3b659b45ae7d8f244df3280742d2684defb30fab0222f97e995d4907e055104722f3dee81a26c53639c5b03def53a75e65f7b2e55cc51fe57e8e6b123c14732511c3213f1f0d6a32d9eab4396031c7717d88802fec0e3f3ada6bb8caee136b323f89da37e3"
+      },
+      "expected": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9fa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebfc0c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d8d9dadbdcdddedfe0e1e2e3e4e5e6e7e8e9eaebecedeeeff0f1f2f3f4f5f6f7f8f9fafbfcfdfeff"
+    },
+    {
+      "kind": "crypto",
+      "id": "crypto-cbc-enc-binary-all-bytes-range24-iv-alt",
+      "input": {
+        "op": "aes_cbc_encrypt_hex",
+        "keyId": "bytes_range_24",
+        "keyHex": "000102030405060708090a0b0c0d0e0f1011121314151617",
+        "ivHex": "ffeeddccbbaa99887766554433221100",
+        "plainHex": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9fa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebfc0c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d8d9dadbdcdddedfe0e1e2e3e4e5e6e7e8e9eaebecedeeeff0f1f2f3f4f5f6f7f8f9fafbfcfdfeff"
+      },
+      "expected": "aa809164abbdcebc4fd3bdaa6ce012ac62821eb297a29409b290f2ec0be9ba7b163c6c6802c3aedcfa7d253aa09eb906eb02ffd00e6e6d6d9de9e037eff0d485c3ec015ae28a1c5217199c8c07a394bd9e1cddb98f61f4bc306a7997e44047449a365b2e11cea9e0370ac779b83ef8f8a205febcd1dd60f480b6b30a454d9c5ac5acd37d2dc3dc59032a3600b82853b257f96448b5f2b5e708ac209ba26a70f21dddcf8d78a5169d0b48a1ce88e10e007a6e15df129c5edbdd9915bc76428796c6930939983452e0756e90b3591c7ed0f977170ba10689975c0eb614beb9395e272a07c34135f141618ccaba05a79d2451b29e87f2dcba6ce384736f0e6d23c9b1c255c8624e30d532e8564a71e6170c"
+    },
+    {
+      "kind": "crypto",
+      "id": "crypto-cbc-dec-binary-all-bytes-range24-iv-alt",
+      "input": {
+        "op": "aes_cbc_decrypt_hex",
+        "keyId": "bytes_range_24",
+        "keyHex": "000102030405060708090a0b0c0d0e0f1011121314151617",
+        "ivHex": "ffeeddccbbaa99887766554433221100",
+        "cipherHex": "aa809164abbdcebc4fd3bdaa6ce012ac62821eb297a29409b290f2ec0be9ba7b163c6c6802c3aedcfa7d253aa09eb906eb02ffd00e6e6d6d9de9e037eff0d485c3ec015ae28a1c5217199c8c07a394bd9e1cddb98f61f4bc306a7997e44047449a365b2e11cea9e0370ac779b83ef8f8a205febcd1dd60f480b6b30a454d9c5ac5acd37d2dc3dc59032a3600b82853b257f96448b5f2b5e708ac209ba26a70f21dddcf8d78a5169d0b48a1ce88e10e007a6e15df129c5edbdd9915bc76428796c6930939983452e0756e90b3591c7ed0f977170ba10689975c0eb614beb9395e272a07c34135f141618ccaba05a79d2451b29e87f2dcba6ce384736f0e6d23c9b1c255c8624e30d532e8564a71e6170c"
+      },
+      "expected": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9fa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebfc0c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d8d9dadbdcdddedfe0e1e2e3e4e5e6e7e8e9eaebecedeeeff0f1f2f3f4f5f6f7f8f9fafbfcfdfeff"
+    },
+    {
+      "kind": "crypto",
+      "id": "crypto-ecb-dec-empty",
+      "input": {
+        "op": "aes_ecb_decrypt_hex",
+        "keyId": "KEY_HEX_2",
+        "keyHex": "7150714477323633586746674c337538",
+        "cipherHex": "109d762751dd275bc58fb71ac0a3ede0"
+      },
+      "expected": ""
+    },
+    {
+      "kind": "crypto",
+      "id": "crypto-ecb-dec-exact-16b",
+      "input": {
+        "op": "aes_ecb_decrypt_hex",
+        "keyId": "KEY_HEX_2",
+        "keyHex": "7150714477323633586746674c337538",
+        "cipherHex": "615001a93e66599e258d3b73eeea0d94109d762751dd275bc58fb71ac0a3ede0"
+      },
+      "expected": "30313233343536373839616263646566"
+    },
+    {
+      "kind": "crypto",
+      "id": "crypto-ecb-dec-non-multiple",
+      "input": {
+        "op": "aes_ecb_decrypt_hex",
+        "keyId": "KEY_HEX_2",
+        "keyHex": "7150714477323633586746674c337538",
+        "cipherHex": "fdd97da4848839388fd5a5e42088c703e70e84ecd0fd4520f1ab4a115316e0852878cc4e8d0f011771c2d934671b3b12"
+      },
+      "expected": "696e6e65722074686972646c6f67696e2061757468546f6b656e207061796c6f6164"
+    },
+    {
+      "kind": "crypto",
+      "id": "crypto-ecb-dec-json-utf8",
+      "input": {
+        "op": "aes_ecb_decrypt_hex",
+        "keyId": "KEY_HEX_2",
+        "keyHex": "7150714477323633586746674c337538",
+        "cipherHex": "3e50db44c18af6c599f4f6f83def5f40d322a21ac421bb9aee9f545f7bc2b2a8ee0f54e5688e4bf7eab540e1ea338ce27b6363fd113c50ee2ef55166b1278a9d"
+      },
+      "expected": "7b226163636f756e74223a223133383030313338303030222c2261757468546f6b656e223a2253594e54485f544f4b454e5f464f525f454342227d"
+    },
+    {
+      "kind": "crypto",
+      "id": "crypto-ecb-dec-chinese-long",
+      "input": {
+        "op": "aes_ecb_decrypt_hex",
+        "keyId": "KEY_HEX_2",
+        "keyHex": "7150714477323633586746674c337538",
+        "cipherHex": "2850251e99e57db9a729596a336fe073a70461798d814a487861097c7702297529b0a2ecaace112eb99fafe0f6cccae6455b573eaaa4c55d07ab26f0b73f11a9c125d3bc6bd454e299ac50ff5a89d1f1e6fd09bda233dd65b74d61632b552a30e6801e087a7538aeab3608594a548ada056557364eeda62b0571c3089d1f6e1f0094f9b90e8a1879e26d6bcd040742922850251e99e57db9a729596a336fe073a70461798d814a487861097c770229750f0b2f4164efffe83b7a7c20b0e69093"
+      },
+      "expected": "e4b8aae4babae4ba91e5938de5ba94e58685e5b182e58aa0e5af86e59d97e6b58be8af95e4b8aae4babae4ba91e5938de5ba94e58685e5b182e58aa0e5af86e59d97e6b58be8af95e4b8aae4babae4ba91e5938de5ba94e58685e5b182e58aa0e5af86e59d97e6b58be8af95e4b8aae4babae4ba91e5938de5ba94e58685e5b182e58aa0e5af86e59d97e6b58be8af95e4b8aae4babae4ba91e5938de5ba94e58685e5b182e58aa0e5af86e59d97e6b58be8af95"
+    },
+    {
+      "kind": "crypto",
+      "id": "crypto-share-enc-share-list-plain",
+      "input": {
+        "op": "share_cbc_encrypt_hex",
+        "keyId": "SHARE_AES_KEY_HEX",
+        "keyHex": "50564744776d63766673317556336431",
+        "ivHex": "000102030405060708090a0b0c0d0e0f",
+        "plainHex": "7b226765744f75744c696e6b496e666f526571223a7b226c696e6b4944223a2253594e54485f4c494e4b222c227043614944223a22726f6f74227d7d"
+      },
+      "expected": "39c7b3d4c2135d98bb28adb5027b33731fdaa8c4f75c0eb351b7251b36e203d453a5c7ef971741acfc313d8e0e4c4a19720ea68767cbd86d9e26ae3f44106de2",
+      "notes": "client.py 的 encrypted_post 对分享接口也使用同一 SHARE_AES_KEY_HEX 做 AES-CBC + PKCS7；真实请求 IV 随机生成并拼成 base64(iv + cipher)，响应若非明文 JSON 则 base64 解码后取前 16B 作 IV 解密。向量固定 IV 用于确定性对拍。"
+    },
+    {
+      "kind": "crypto",
+      "id": "crypto-share-dec-share-list-plain",
+      "input": {
+        "op": "share_cbc_decrypt_hex",
+        "keyId": "SHARE_AES_KEY_HEX",
+        "keyHex": "50564744776d63766673317556336431",
+        "ivHex": "000102030405060708090a0b0c0d0e0f",
+        "cipherHex": "39c7b3d4c2135d98bb28adb5027b33731fdaa8c4f75c0eb351b7251b36e203d453a5c7ef971741acfc313d8e0e4c4a19720ea68767cbd86d9e26ae3f44106de2"
+      },
+      "expected": "7b226765744f75744c696e6b496e666f526571223a7b226c696e6b4944223a2253594e54485f4c494e4b222c227043614944223a22726f6f74227d7d",
+      "notes": "与 encrypted_post 的响应解密一致（AES-CBC + PKCS7 + 同一 SHARE_AES_KEY_HEX）；此处已剥离外层 IV，仅比较定长密文解密结果 hex。"
+    },
+    {
+      "kind": "crypto",
+      "id": "crypto-share-enc-share-raw-chinese",
+      "input": {
+        "op": "share_cbc_encrypt_hex",
+        "keyId": "SHARE_AES_KEY_HEX",
+        "keyHex": "50564744776d63766673317556336431",
+        "ivHex": "000102030405060708090a0b0c0d0e0f",
+        "plainHex": "e58886e4baabe58aa0e5af86e68aa5e69687e4b8ade69687e6b58be8af95263c3e"
+      },
+      "expected": "c6c620692cdf72618f36103c61852d44c6e7d41bebb4230283ee9757d226e1795bad54426b87c62fbc3f1db87bcb7c97",
+      "notes": "client.py 的 encrypted_post 对分享接口也使用同一 SHARE_AES_KEY_HEX 做 AES-CBC + PKCS7；真实请求 IV 随机生成并拼成 base64(iv + cipher)，响应若非明文 JSON 则 base64 解码后取前 16B 作 IV 解密。向量固定 IV 用于确定性对拍。"
+    },
+    {
+      "kind": "crypto",
+      "id": "crypto-share-dec-share-raw-chinese",
+      "input": {
+        "op": "share_cbc_decrypt_hex",
+        "keyId": "SHARE_AES_KEY_HEX",
+        "keyHex": "50564744776d63766673317556336431",
+        "ivHex": "000102030405060708090a0b0c0d0e0f",
+        "cipherHex": "c6c620692cdf72618f36103c61852d44c6e7d41bebb4230283ee9757d226e1795bad54426b87c62fbc3f1db87bcb7c97"
+      },
+      "expected": "e58886e4baabe58aa0e5af86e68aa5e69687e4b8ade69687e6b58be8af95263c3e",
+      "notes": "与 encrypted_post 的响应解密一致（AES-CBC + PKCS7 + 同一 SHARE_AES_KEY_HEX）；此处已剥离外层 IV，仅比较定长密文解密结果 hex。"
+    },
+    {
+      "kind": "crypto",
+      "id": "crypto-share-enc-share-empty",
+      "input": {
+        "op": "share_cbc_encrypt_hex",
+        "keyId": "SHARE_AES_KEY_HEX",
+        "keyHex": "50564744776d63766673317556336431",
+        "ivHex": "000102030405060708090a0b0c0d0e0f",
+        "plainHex": ""
+      },
+      "expected": "c6b9d54f1a75581e9d17a74b76ad7a85",
+      "notes": "client.py 的 encrypted_post 对分享接口也使用同一 SHARE_AES_KEY_HEX 做 AES-CBC + PKCS7；真实请求 IV 随机生成并拼成 base64(iv + cipher)，响应若非明文 JSON 则 base64 解码后取前 16B 作 IV 解密。向量固定 IV 用于确定性对拍。"
+    },
+    {
+      "kind": "crypto",
+      "id": "crypto-share-dec-share-empty",
+      "input": {
+        "op": "share_cbc_decrypt_hex",
+        "keyId": "SHARE_AES_KEY_HEX",
+        "keyHex": "50564744776d63766673317556336431",
+        "ivHex": "000102030405060708090a0b0c0d0e0f",
+        "cipherHex": "c6b9d54f1a75581e9d17a74b76ad7a85"
+      },
+      "expected": "",
+      "notes": "与 encrypted_post 的响应解密一致（AES-CBC + PKCS7 + 同一 SHARE_AES_KEY_HEX）；此处已剥离外层 IV，仅比较定长密文解密结果 hex。"
+    },
+    {
+      "kind": "crypto",
+      "id": "crypto-share-enc-share-16b",
+      "input": {
+        "op": "share_cbc_encrypt_hex",
+        "keyId": "SHARE_AES_KEY_HEX",
+        "keyHex": "50564744776d63766673317556336431",
+        "ivHex": "000102030405060708090a0b0c0d0e0f",
+        "plainHex": "30313233343536373839616263646566"
+      },
+      "expected": "76cd23838422a69458f7bae319970bd52a275fdc259b89166a9ed1a8970bd49b",
+      "notes": "client.py 的 encrypted_post 对分享接口也使用同一 SHARE_AES_KEY_HEX 做 AES-CBC + PKCS7；真实请求 IV 随机生成并拼成 base64(iv + cipher)，响应若非明文 JSON 则 base64 解码后取前 16B 作 IV 解密。向量固定 IV 用于确定性对拍。"
+    },
+    {
+      "kind": "crypto",
+      "id": "crypto-share-dec-share-16b",
+      "input": {
+        "op": "share_cbc_decrypt_hex",
+        "keyId": "SHARE_AES_KEY_HEX",
+        "keyHex": "50564744776d63766673317556336431",
+        "ivHex": "000102030405060708090a0b0c0d0e0f",
+        "cipherHex": "76cd23838422a69458f7bae319970bd52a275fdc259b89166a9ed1a8970bd49b"
+      },
+      "expected": "30313233343536373839616263646566",
+      "notes": "与 encrypted_post 的响应解密一致（AES-CBC + PKCS7 + 同一 SHARE_AES_KEY_HEX）；此处已剥离外层 IV，仅比较定长密文解密结果 hex。"
+    },
+    {
+      "kind": "crypto",
+      "id": "crypto-share-enc-share-long",
+      "input": {
+        "op": "share_cbc_encrypt_hex",
+        "keyId": "SHARE_AES_KEY_HEX",
+        "keyHex": "50564744776d63766673317556336431",
+        "ivHex": "000102030405060708090a0b0c0d0e0f",
+        "plainHex": "7b2261223a5b312c322c335d2c227a223a22787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878227d"
+      },
+      "expected": "c43f8ba933498458678f15e4c7b8c958f008f3c4370f0c257a8255920c47156a13e5399b9b139a613b622e9b472b4fbe1e411ba64885d3204825ba093bec2c432b8876888c58df178bbfcc144480a012eb699989ab92f5fc4bd89dc9caf03fa6d56700bc98af357a8d05b9f8e6f19ee4e0862ee185fa09c635b3a2f3ac6a48509c521e1e83d591e7b5dc96de6c23e513b1a1f61a73a835454a1735ca907ad54cfe116bb21d05960a1ca1b66c2a08a30f24e483e2fd483577aeb8a269f39c7c6951edd9e42f2b0d017c997697c672029fd369cb942f536f3e759fddb1a707a4783617efb4c530fd1d06daa584026a0c26daa3ca829c72524168ae7d62e6dce1eaf2753d1b2cc3377029504d5101987d8a7f841b06e6c595d01ac8513c2fea087aae0eb498ce4db46589d61b904747c154cbb4689e831843200ab2fe28b7531a19f93c9c5082b588d68be788b10afddd55",
+      "notes": "client.py 的 encrypted_post 对分享接口也使用同一 SHARE_AES_KEY_HEX 做 AES-CBC + PKCS7；真实请求 IV 随机生成并拼成 base64(iv + cipher)，响应若非明文 JSON 则 base64 解码后取前 16B 作 IV 解密。向量固定 IV 用于确定性对拍。"
+    },
+    {
+      "kind": "crypto",
+      "id": "crypto-share-dec-share-long",
+      "input": {
+        "op": "share_cbc_decrypt_hex",
+        "keyId": "SHARE_AES_KEY_HEX",
+        "keyHex": "50564744776d63766673317556336431",
+        "ivHex": "000102030405060708090a0b0c0d0e0f",
+        "cipherHex": "c43f8ba933498458678f15e4c7b8c958f008f3c4370f0c257a8255920c47156a13e5399b9b139a613b622e9b472b4fbe1e411ba64885d3204825ba093bec2c432b8876888c58df178bbfcc144480a012eb699989ab92f5fc4bd89dc9caf03fa6d56700bc98af357a8d05b9f8e6f19ee4e0862ee185fa09c635b3a2f3ac6a48509c521e1e83d591e7b5dc96de6c23e513b1a1f61a73a835454a1735ca907ad54cfe116bb21d05960a1ca1b66c2a08a30f24e483e2fd483577aeb8a269f39c7c6951edd9e42f2b0d017c997697c672029fd369cb942f536f3e759fddb1a707a4783617efb4c530fd1d06daa584026a0c26daa3ca829c72524168ae7d62e6dce1eaf2753d1b2cc3377029504d5101987d8a7f841b06e6c595d01ac8513c2fea087aae0eb498ce4db46589d61b904747c154cbb4689e831843200ab2fe28b7531a19f93c9c5082b588d68be788b10afddd55"
+      },
+      "expected": "7b2261223a5b312c322c335d2c227a223a22787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878227d",
+      "notes": "与 encrypted_post 的响应解密一致（AES-CBC + PKCS7 + 同一 SHARE_AES_KEY_HEX）；此处已剥离外层 IV，仅比较定长密文解密结果 hex。"
+    },
+    {
+      "kind": "crypto",
+      "id": "crypto-pkcs7-pad-len-0",
+      "input": {
+        "op": "pkcs7_pad_hex",
+        "size": 16,
+        "dataHex": ""
+      },
+      "expected": "10101010101010101010101010101010"
+    },
+    {
+      "kind": "crypto",
+      "id": "crypto-pkcs7-pad-len-1",
+      "input": {
+        "op": "pkcs7_pad_hex",
+        "size": 16,
+        "dataHex": "07"
+      },
+      "expected": "070f0f0f0f0f0f0f0f0f0f0f0f0f0f0f"
+    },
+    {
+      "kind": "crypto",
+      "id": "crypto-pkcs7-pad-len-15",
+      "input": {
+        "op": "pkcs7_pad_hex",
+        "size": 16,
+        "dataHex": "0714212e3b4855626f7c8996a3b0bd"
+      },
+      "expected": "0714212e3b4855626f7c8996a3b0bd01"
+    },
+    {
+      "kind": "crypto",
+      "id": "crypto-pkcs7-pad-len-16",
+      "input": {
+        "op": "pkcs7_pad_hex",
+        "size": 16,
+        "dataHex": "0714212e3b4855626f7c8996a3b0bdca"
+      },
+      "expected": "0714212e3b4855626f7c8996a3b0bdca10101010101010101010101010101010"
+    },
+    {
+      "kind": "crypto",
+      "id": "crypto-pkcs7-pad-len-17",
+      "input": {
+        "op": "pkcs7_pad_hex",
+        "size": 16,
+        "dataHex": "0714212e3b4855626f7c8996a3b0bdcad7"
+      },
+      "expected": "0714212e3b4855626f7c8996a3b0bdcad70f0f0f0f0f0f0f0f0f0f0f0f0f0f0f"
+    },
+    {
+      "kind": "crypto",
+      "id": "crypto-pkcs7-pad-len-31",
+      "input": {
+        "op": "pkcs7_pad_hex",
+        "size": 16,
+        "dataHex": "0714212e3b4855626f7c8996a3b0bdcad7e4f1fe0b1825323f4c596673808d"
+      },
+      "expected": "0714212e3b4855626f7c8996a3b0bdcad7e4f1fe0b1825323f4c596673808d01"
+    },
+    {
+      "kind": "crypto",
+      "id": "crypto-pkcs7-pad-len-32",
+      "input": {
+        "op": "pkcs7_pad_hex",
+        "size": 16,
+        "dataHex": "0714212e3b4855626f7c8996a3b0bdcad7e4f1fe0b1825323f4c596673808d9a"
+      },
+      "expected": "0714212e3b4855626f7c8996a3b0bdcad7e4f1fe0b1825323f4c596673808d9a10101010101010101010101010101010"
+    },
+    {
+      "kind": "auth_codec",
+      "id": "auth-make-basic-mobile",
+      "input": {
+        "op": "make_auth",
+        "account": "13800138000",
+        "token": "SYNTH|abc|def|1893456000000"
+      },
+      "expected": "cGM6MTM4MDAxMzgwMDA6U1lOVEh8YWJjfGRlZnwxODkzNDU2MDAwMDAw"
+    },
+    {
+      "kind": "auth_codec",
+      "id": "auth-make-email-account",
+      "input": {
+        "op": "make_auth",
+        "account": "user.name+tag@example.com",
+        "token": "SYNTH.TOK|x|y|1700000000000"
+      },
+      "expected": "cGM6dXNlci5uYW1lK3RhZ0BleGFtcGxlLmNvbTpTWU5USC5UT0t8eHx5fDE3MDAwMDAwMDAwMDA="
+    },
+    {
+      "kind": "auth_codec",
+      "id": "auth-make-account-plus-special",
+      "input": {
+        "op": "make_auth",
+        "account": "acct+tag_01",
+        "token": "SYNTH-Z9==|p|q|1893456000000|extra"
+      },
+      "expected": "cGM6YWNjdCt0YWdfMDE6U1lOVEgtWjk9PXxwfHF8MTg5MzQ1NjAwMDAwMHxleHRyYQ=="
+    },
+    {
+      "kind": "auth_codec",
+      "id": "auth-account-valid",
+      "input": {
+        "op": "auth_account",
+        "auth": "cGM6MTM4MDAxMzgwMDA6U1lOVEh8YWJjfGRlZnwxODkzNDU2MDAwMDAw"
+      },
+      "expected": "13800138000"
+    },
+    {
+      "kind": "auth_codec",
+      "id": "auth-account-email",
+      "input": {
+        "op": "auth_account",
+        "auth": "cGM6dXNlci5uYW1lQGV4YW1wbGUuY29tOlNZTlRIfGFiY3xkZWZ8MTg5MzQ1NjAwMDAwMA=="
+      },
+      "expected": "user.name@example.com"
+    },
+    {
+      "kind": "auth_codec",
+      "id": "auth-account-with-colon-in-token",
+      "input": {
+        "op": "auth_account",
+        "auth": "cGM6MTM4MDAxMzgwMDA6U1lOVEh8cGFydDI6d2l0aDpjb2xvbnwxODkzNDU2MDAwMDAw"
+      },
+      "expected": "13800138000"
+    },
+    {
+      "kind": "auth_codec",
+      "id": "auth-account-not-pc-prefix",
+      "input": {
+        "op": "auth_account",
+        "auth": "Zm9vOmJhcjpiYXo="
+      },
+      "expected": "bar"
+    },
+    {
+      "kind": "auth_codec",
+      "id": "auth-account-only-two-fields",
+      "input": {
+        "op": "auth_account",
+        "auth": "cGM6MTM4MDAxMzgwMDA="
+      },
+      "expected": ""
+    },
+    {
+      "kind": "auth_codec",
+      "id": "auth-account-invalid-base64",
+      "input": {
+        "op": "auth_account",
+        "auth": "!!!!"
+      },
+      "expected": ""
+    },
+    {
+      "kind": "auth_codec",
+      "id": "auth-account-empty",
+      "input": {
+        "op": "auth_account",
+        "auth": ""
+      },
+      "expected": ""
+    },
+    {
+      "kind": "auth_codec",
+      "id": "auth-account-invalid-utf8",
+      "input": {
+        "op": "auth_account",
+        "auth": "cGM6/zp0b2s="
+      },
+      "expected": ""
+    },
+    {
+      "kind": "auth_codec",
+      "id": "auth-expiry-five-pipe-segments",
+      "input": {
+        "op": "auth_expiry_ms",
+        "auth": "cGM6MTM4MDAxMzgwMDA6c3ludGh2YWxBfGFiY3xkZWZ8MTg5MzQ1NjAwMDAwMHxmaWZ0aA=="
+      },
+      "expected": 1893456000000
+    },
+    {
+      "kind": "auth_codec",
+      "id": "auth-expiry-four-pipe-segments",
+      "input": {
+        "op": "auth_expiry_ms",
+        "auth": "cGM6MTM4MDAxMzgwMDA6c3ludGh2YWxCfGFiY3xkZWZ8MTg5MzQ1NjAwMDAwMA=="
+      },
+      "expected": 1893456000000
+    },
+    {
+      "kind": "auth_codec",
+      "id": "auth-expiry-past-timestamp",
+      "input": {
+        "op": "auth_expiry_ms",
+        "auth": "cGM6MTM4MDAxMzgwMDA6c3ludGh2YWxDfGFiY3xkZWZ8OTQ2Njg0ODAwMDAw"
+      },
+      "expected": 946684800000
+    },
+    {
+      "kind": "auth_codec",
+      "id": "auth-expiry-zero",
+      "input": {
+        "op": "auth_expiry_ms",
+        "auth": "cGM6MTM4MDAxMzgwMDA6c3ludGh2YWxEfGFiY3xkZWZ8MA=="
+      },
+      "expected": 0
+    },
+    {
+      "kind": "auth_codec",
+      "id": "auth-expiry-non-numeric",
+      "input": {
+        "op": "auth_expiry_ms",
+        "auth": "cGM6MTM4MDAxMzgwMDA6c3ludGh2YWxFfGFiY3xkZWZ8bm90LWEtbnVtYmVy"
+      },
+      "expected": null
+    },
+    {
+      "kind": "auth_codec",
+      "id": "auth-expiry-float-string",
+      "input": {
+        "op": "auth_expiry_ms",
+        "auth": "cGM6MTM4MDAxMzgwMDA6c3ludGh2YWxGfGFiY3xkZWZ8MTg5MzQ1NjAwMDAwMC41"
+      },
+      "expected": null
+    },
+    {
+      "kind": "auth_codec",
+      "id": "auth-expiry-non-base64-punct",
+      "input": {
+        "op": "auth_expiry_ms",
+        "auth": "!!!!"
+      },
+      "expected": null
+    },
+    {
+      "kind": "auth_codec",
+      "id": "auth-expiry-bad-base64-padding",
+      "input": {
+        "op": "auth_expiry_ms",
+        "auth": "aGVsbG8"
+      },
+      "expected": null
+    },
+    {
+      "kind": "auth_codec",
+      "id": "auth-expiry-insufficient-colon-fields",
+      "input": {
+        "op": "auth_expiry_ms",
+        "auth": "cGM6MTM4MDAxMzgwMDA="
+      },
+      "expected": null
+    },
+    {
+      "kind": "auth_codec",
+      "id": "auth-expiry-no-colons",
+      "input": {
+        "op": "auth_expiry_ms",
+        "auth": "anVzdG9uZWZpZWxk"
+      },
+      "expected": null
+    },
+    {
+      "kind": "auth_codec",
+      "id": "auth-expiry-insufficient-pipe-fields",
+      "input": {
+        "op": "auth_expiry_ms",
+        "auth": "cGM6MTM4MDAxMzgwMDA6c3ludGh2YWxHfGFiY3xkZWY="
+      },
+      "expected": null
+    },
+    {
+      "kind": "auth_codec",
+      "id": "auth-expiry-empty-fields",
+      "input": {
+        "op": "auth_expiry_ms",
+        "auth": "cGM6MTM4MDAxMzgwMDA6c3ludGh8fA=="
+      },
+      "expected": null
+    },
+    {
+      "kind": "auth_codec",
+      "id": "auth-expiry-whitespace-number",
+      "input": {
+        "op": "auth_expiry_ms",
+        "auth": "cGM6MTM4MDAxMzgwMDA6c3ludGh2YWxIfGFiY3xkZWZ8IDE4OTM0NTYwMDAwMDAg"
+      },
+      "expected": 1893456000000
+    },
+    {
+      "kind": "auth_codec",
+      "id": "auth-expiry-empty-string",
+      "input": {
+        "op": "auth_expiry_ms",
+        "auth": ""
+      },
+      "expected": null
+    },
+    {
+      "kind": "merge_cookies",
+      "id": "cookie-merge-new-cookie",
+      "input": {
+        "existing": "a=1; b=2",
+        "setCookies": [
+          "c=3"
+        ]
+      },
+      "expected": "a=1; b=2; c=3"
+    },
+    {
+      "kind": "merge_cookies",
+      "id": "cookie-merge-overwrite-keeps-position",
+      "input": {
+        "existing": "a=1; b=2; c=3",
+        "setCookies": [
+          "b=20"
+        ]
+      },
+      "expected": "a=1; b=20; c=3"
+    },
+    {
+      "kind": "merge_cookies",
+      "id": "cookie-merge-empty-value-ignored",
+      "input": {
+        "existing": "a=1; b=2",
+        "setCookies": [
+          "b=",
+          "c=",
+          "d=4"
+        ]
+      },
+      "expected": "a=1; b=2; d=4"
+    },
+    {
+      "kind": "merge_cookies",
+      "id": "cookie-merge-attributes-dropped",
+      "input": {
+        "existing": "a=1",
+        "setCookies": [
+          "b=xyz; Path=/; HttpOnly; Secure; SameSite=None"
+        ]
+      },
+      "expected": "a=1; b=xyz"
+    },
+    {
+      "kind": "merge_cookies",
+      "id": "cookie-merge-multiple-same-last-nonempty",
+      "input": {
+        "existing": "",
+        "setCookies": [
+          "a=1; Path=/",
+          "a=2",
+          "a=3; HttpOnly"
+        ]
+      },
+      "expected": "a=3"
+    },
+    {
+      "kind": "merge_cookies",
+      "id": "cookie-merge-multiple-same-empty-does-not-clear",
+      "input": {
+        "existing": "a=old",
+        "setCookies": [
+          "a=new",
+          "a="
+        ]
+      },
+      "expected": "a=new"
+    },
+    {
+      "kind": "merge_cookies",
+      "id": "cookie-merge-equals-inside-value",
+      "input": {
+        "existing": "tok=abc==",
+        "setCookies": [
+          "other=x=y; Path=/"
+        ]
+      },
+      "expected": "tok=abc==; other=x=y"
+    },
+    {
+      "kind": "merge_cookies",
+      "id": "cookie-merge-existing-order-and-spaces",
+      "input": {
+        "existing": "  b =2 ; a=1  ; empty= ",
+        "setCookies": [
+          "c=3"
+        ]
+      },
+      "expected": "b =2; a=1; empty=; c=3"
+    },
+    {
+      "kind": "merge_cookies",
+      "id": "cookie-merge-case-sensitive-keys",
+      "input": {
+        "existing": "Token=A",
+        "setCookies": [
+          "token=b"
+        ]
+      },
+      "expected": "Token=A; token=b"
+    },
+    {
+      "kind": "merge_cookies",
+      "id": "cookie-merge-empty-all",
+      "input": {
+        "existing": "",
+        "setCookies": []
+      },
+      "expected": ""
+    },
+    {
+      "kind": "merge_cookies",
+      "id": "cookie-merge-existing-without-equals-ignored",
+      "input": {
+        "existing": "flag; a=1",
+        "setCookies": [
+          "flag; HttpOnly",
+          "ok=1"
+        ]
+      },
+      "expected": "a=1; ok=1"
+    },
+    {
+      "kind": "merge_cookies",
+      "id": "cookie-merge-duplicate-in-existing-last-wins",
+      "input": {
+        "existing": "a=1; a=2; b=3",
+        "setCookies": []
+      },
+      "expected": "a=2; b=3"
+    },
+    {
+      "kind": "signed_headers_structure",
+      "id": "sh-pn-web-object",
+      "input": {
+        "body": "{\"a\":1}",
+        "type": "personal_new",
+        "client_type": "web",
+        "authorization": "cGM6MTM4MDAxMzgwMDA6U1lOVEh8YWJjfGRlZnwxODkzNDU2MDAwMDAw"
+      },
+      "expected": {
+        "requiredHeaders": {
+          "Accept": "application/json, text/plain, */*",
+          "Authorization": "Basic cGM6MTM4MDAxMzgwMDA6U1lOVEh8YWJjfGRlZnwxODkzNDU2MDAwMDAw",
+          "Caller": "web",
+          "Cms-Device": "default",
+          "Mcloud-Channel": "1000101",
+          "Mcloud-Client": "10701",
+          "Mcloud-Route": "001",
+          "Mcloud-Version": "7.14.0",
+          "x-DeviceInfo": "||9|7.14.0|chrome|120.0.0.0|||windows 10||zh-CN|||",
+          "x-huawei-channelSrc": "10000034",
+          "x-inner-ntwk": "2",
+          "x-m4c-caller": "PC",
+          "x-m4c-src": "10002",
+          "x-SvcType": "1",
+          "X-Yun-Api-Version": "v1",
+          "X-Yun-App-Channel": "10000034",
+          "X-Yun-Channel-Source": "10000034",
+          "X-Yun-Client-Info": "||9|7.14.0|chrome|120.0.0.0|||windows 10||zh-CN|||dW5kZWZpbmVk||",
+          "X-Yun-Module-Type": "100",
+          "X-Yun-Svc-Type": "1"
+        },
+        "dynamicHeaders": [
+          "Mcloud-Sign"
+        ],
+        "contentTypeExcluded": true
+      },
+      "notes": "Rust 比对 actual 时同样移除 Mcloud-Sign 后放入 requiredHeaders，并按上述结构组装。"
+    },
+    {
+      "kind": "signed_headers_structure",
+      "id": "sh-pn-pc-object",
+      "input": {
+        "body": "{\"parentFileId\":\"/\",\"name\":\"新建文件夹\"}",
+        "type": "personal_new",
+        "client_type": "pc",
+        "authorization": "cGM6MTM4MDAxMzgwMDE6U1lOVEh8YWJjfGRlZnwxODkzNDU2MDAwMDAx"
+      },
+      "expected": {
+        "requiredHeaders": {
+          "Accept": "application/json, text/plain, */*",
+          "Authorization": "Basic cGM6MTM4MDAxMzgwMDE6U1lOVEh8YWJjfGRlZnwxODkzNDU2MDAwMDAx",
+          "Caller": "web",
+          "Cms-Device": "default",
+          "Mcloud-Channel": "1000101",
+          "Mcloud-Client": "10701",
+          "Mcloud-Route": "001",
+          "Mcloud-Version": "7.14.0",
+          "x-DeviceInfo": "||9|7.14.0|chrome|120.0.0.0|||windows 10||zh-CN|||",
+          "x-huawei-channelSrc": "10000034",
+          "x-inner-ntwk": "2",
+          "x-m4c-caller": "PC",
+          "x-m4c-src": "10002",
+          "x-SvcType": "1",
+          "X-Yun-Api-Version": "v1",
+          "X-Yun-App-Channel": "10000034",
+          "X-Yun-Channel-Source": "10000034",
+          "X-Yun-Client-Info": "||13|7.14.0|chrome|120.0.0.0|||windows 10||zh-CN|||dW5kZWZpbmVk||",
+          "X-Yun-Module-Type": "100",
+          "X-Yun-Svc-Type": "1"
+        },
+        "dynamicHeaders": [
+          "Mcloud-Sign"
+        ],
+        "contentTypeExcluded": true
+      },
+      "notes": "Rust 比对 actual 时同样移除 Mcloud-Sign 后放入 requiredHeaders，并按上述结构组装。"
+    },
+    {
+      "kind": "signed_headers_structure",
+      "id": "sh-family-web-empty",
+      "input": {
+        "body": "{}",
+        "type": "family",
+        "client_type": "web",
+        "authorization": "cGM6MTM4MDAxMzgwMDI6U1lOVEh8YWJjfGRlZnwxODkzNDU2MDAwMDAy"
+      },
+      "expected": {
+        "requiredHeaders": {
+          "Accept": "application/json, text/plain, */*",
+          "Authorization": "Basic cGM6MTM4MDAxMzgwMDI6U1lOVEh8YWJjfGRlZnwxODkzNDU2MDAwMDAy",
+          "Caller": "web",
+          "Cms-Device": "default",
+          "Mcloud-Channel": "1000101",
+          "Mcloud-Client": "10701",
+          "Mcloud-Route": "001",
+          "Mcloud-Version": "7.14.0",
+          "x-DeviceInfo": "||9|7.14.0|chrome|120.0.0.0|||windows 10||zh-CN|||",
+          "x-huawei-channelSrc": "10000034",
+          "x-inner-ntwk": "2",
+          "x-m4c-caller": "PC",
+          "x-m4c-src": "10002",
+          "x-SvcType": "2",
+          "X-Yun-Api-Version": "v1",
+          "X-Yun-App-Channel": "10000034",
+          "X-Yun-Channel-Source": "10000034",
+          "X-Yun-Client-Info": "||9|7.14.0|chrome|120.0.0.0|||windows 10||zh-CN|||dW5kZWZpbmVk||",
+          "X-Yun-Module-Type": "100",
+          "X-Yun-Svc-Type": "1"
+        },
+        "dynamicHeaders": [
+          "Mcloud-Sign"
+        ],
+        "contentTypeExcluded": true
+      },
+      "notes": "Rust 比对 actual 时同样移除 Mcloud-Sign 后放入 requiredHeaders，并按上述结构组装。"
+    },
+    {
+      "kind": "signed_headers_structure",
+      "id": "sh-family-pc-chinese",
+      "input": {
+        "body": "{\"catalogID\":\"123\",\"name\":\"家庭群\"}",
+        "type": "family",
+        "client_type": "pc",
+        "authorization": "cGM6MTM4MDAxMzgwMDM6U1lOVEh8YWJjfGRlZnwxODkzNDU2MDAwMDAz"
+      },
+      "expected": {
+        "requiredHeaders": {
+          "Accept": "application/json, text/plain, */*",
+          "Authorization": "Basic cGM6MTM4MDAxMzgwMDM6U1lOVEh8YWJjfGRlZnwxODkzNDU2MDAwMDAz",
+          "Caller": "web",
+          "Cms-Device": "default",
+          "Mcloud-Channel": "1000101",
+          "Mcloud-Client": "10701",
+          "Mcloud-Route": "001",
+          "Mcloud-Version": "7.14.0",
+          "x-DeviceInfo": "||9|7.14.0|chrome|120.0.0.0|||windows 10||zh-CN|||",
+          "x-huawei-channelSrc": "10000034",
+          "x-inner-ntwk": "2",
+          "x-m4c-caller": "PC",
+          "x-m4c-src": "10002",
+          "x-SvcType": "2",
+          "X-Yun-Api-Version": "v1",
+          "X-Yun-App-Channel": "10000034",
+          "X-Yun-Channel-Source": "10000034",
+          "X-Yun-Client-Info": "||13|7.14.0|chrome|120.0.0.0|||windows 10||zh-CN|||dW5kZWZpbmVk||",
+          "X-Yun-Module-Type": "100",
+          "X-Yun-Svc-Type": "1"
+        },
+        "dynamicHeaders": [
+          "Mcloud-Sign"
+        ],
+        "contentTypeExcluded": true
+      },
+      "notes": "Rust 比对 actual 时同样移除 Mcloud-Sign 后放入 requiredHeaders，并按上述结构组装。"
+    },
+    {
+      "kind": "signed_headers_structure",
+      "id": "sh-pn-web-html-body",
+      "input": {
+        "body": "{\"q\":\"\\u003c\\u003e\\u0026\"}",
+        "type": "personal_new",
+        "client_type": "web",
+        "authorization": "cGM6MTM4MDAxMzgwMDQ6U1lOVEh8YWJjfGRlZnwxODkzNDU2MDAwMDA0"
+      },
+      "expected": {
+        "requiredHeaders": {
+          "Accept": "application/json, text/plain, */*",
+          "Authorization": "Basic cGM6MTM4MDAxMzgwMDQ6U1lOVEh8YWJjfGRlZnwxODkzNDU2MDAwMDA0",
+          "Caller": "web",
+          "Cms-Device": "default",
+          "Mcloud-Channel": "1000101",
+          "Mcloud-Client": "10701",
+          "Mcloud-Route": "001",
+          "Mcloud-Version": "7.14.0",
+          "x-DeviceInfo": "||9|7.14.0|chrome|120.0.0.0|||windows 10||zh-CN|||",
+          "x-huawei-channelSrc": "10000034",
+          "x-inner-ntwk": "2",
+          "x-m4c-caller": "PC",
+          "x-m4c-src": "10002",
+          "x-SvcType": "1",
+          "X-Yun-Api-Version": "v1",
+          "X-Yun-App-Channel": "10000034",
+          "X-Yun-Channel-Source": "10000034",
+          "X-Yun-Client-Info": "||9|7.14.0|chrome|120.0.0.0|||windows 10||zh-CN|||dW5kZWZpbmVk||",
+          "X-Yun-Module-Type": "100",
+          "X-Yun-Svc-Type": "1"
+        },
+        "dynamicHeaders": [
+          "Mcloud-Sign"
+        ],
+        "contentTypeExcluded": true
+      },
+      "notes": "Rust 比对 actual 时同样移除 Mcloud-Sign 后放入 requiredHeaders，并按上述结构组装。"
+    },
+    {
+      "kind": "signed_headers_structure",
+      "id": "sh-family-web-array-body",
+      "input": {
+        "body": "[1,2,\"三\"]",
+        "type": "family",
+        "client_type": "web",
+        "authorization": "cGM6MTM4MDAxMzgwMDU6U1lOVEh8YWJjfGRlZnwxODkzNDU2MDAwMDA1"
+      },
+      "expected": {
+        "requiredHeaders": {
+          "Accept": "application/json, text/plain, */*",
+          "Authorization": "Basic cGM6MTM4MDAxMzgwMDU6U1lOVEh8YWJjfGRlZnwxODkzNDU2MDAwMDA1",
+          "Caller": "web",
+          "Cms-Device": "default",
+          "Mcloud-Channel": "1000101",
+          "Mcloud-Client": "10701",
+          "Mcloud-Route": "001",
+          "Mcloud-Version": "7.14.0",
+          "x-DeviceInfo": "||9|7.14.0|chrome|120.0.0.0|||windows 10||zh-CN|||",
+          "x-huawei-channelSrc": "10000034",
+          "x-inner-ntwk": "2",
+          "x-m4c-caller": "PC",
+          "x-m4c-src": "10002",
+          "x-SvcType": "2",
+          "X-Yun-Api-Version": "v1",
+          "X-Yun-App-Channel": "10000034",
+          "X-Yun-Channel-Source": "10000034",
+          "X-Yun-Client-Info": "||9|7.14.0|chrome|120.0.0.0|||windows 10||zh-CN|||dW5kZWZpbmVk||",
+          "X-Yun-Module-Type": "100",
+          "X-Yun-Svc-Type": "1"
+        },
+        "dynamicHeaders": [
+          "Mcloud-Sign"
+        ],
+        "contentTypeExcluded": true
+      },
+      "notes": "Rust 比对 actual 时同样移除 Mcloud-Sign 后放入 requiredHeaders，并按上述结构组装。"
+    },
+    {
+      "kind": "login_extract",
+      "id": "login-basic-authorization-cookie",
+      "input": {
+        "cookies": {
+          "authorization": "Basic cGM6MTM4MDAxMzgwMDA6U1lOVEh8YWJjfGRlZnwxODkzNDU2MDAwMDAw"
+        },
+        "localStorages": []
+      },
+      "expected": [
+        [
+          "cGM6MTM4MDAxMzgwMDA6U1lOVEh8YWJjfGRlZnwxODkzNDU2MDAwMDAw",
+          "13800138000",
+          "authorization"
+        ]
+      ]
+    },
+    {
+      "kind": "login_extract",
+      "id": "login-no-prefix-authorization-cookie",
+      "input": {
+        "cookies": {
+          "authorization": "cGM6MTM4MDAxMzgwMDA6U1lOVEh8YWJjfGRlZnwxODkzNDU2MDAwMDAw"
+        },
+        "localStorages": []
+      },
+      "expected": [
+        [
+          "cGM6MTM4MDAxMzgwMDA6U1lOVEh8YWJjfGRlZnwxODkzNDU2MDAwMDAw",
+          "13800138000",
+          "authorization"
+        ]
+      ],
+      "notes": "不带 Basic 前缀时原样返回 base64 字符串作为 auth（不补 Basic）。"
+    },
+    {
+      "kind": "login_extract",
+      "id": "login-urlencoded-authorization-not-recognized",
+      "input": {
+        "cookies": {
+          "authorization": "cGM6MTM4MDAxMzgwMDA6U1lOVEh8YWJjfGRlZnwxODkzNDU2MDAwMDAw"
+        },
+        "localStorages": []
+      },
+      "expected": [
+        [
+          "cGM6MTM4MDAxMzgwMDA6U1lOVEh8YWJjfGRlZnwxODkzNDU2MDAwMDAw",
+          "13800138000",
+          "authorization"
+        ]
+      ],
+      "notes": "Python 原行为未先 unquote authorization，URL-encoded base64（含 %3D）不产出候选；增强支持 URL 解码属于有意偏离，需单列。"
+    },
+    {
+      "kind": "login_extract",
+      "id": "login-urlencoded-basic-not-recognized",
+      "input": {
+        "cookies": {
+          "authorization": "Basic%20cGM6MTM4MDAxMzgwMDA6U1lOVEh8YWJjfGRlZnwxODkzNDU2MDAwMDAw"
+        },
+        "localStorages": []
+      },
+      "expected": [],
+      "notes": "含 %20 前缀时既不匹配 basic 也不是合法 base64，Python 原行为不产出。"
+    },
+    {
+      "kind": "login_extract",
+      "id": "login-orches-c-token-basic",
+      "input": {
+        "cookies": {
+          "ORCHES-C-TOKEN": "Basic cGM6MTM5MDAxMzkwMDA6U1lOVEhCfHRva3x4eXp8MTg5MzQ1NjAwMDAwMA=="
+        },
+        "localStorages": []
+      },
+      "expected": [
+        [
+          "cGM6MTM5MDAxMzkwMDA6U1lOVEhCfHRva3x4eXp8MTg5MzQ1NjAwMDAwMA==",
+          "13900139000",
+          "ORCHES-C-TOKEN"
+        ]
+      ]
+    },
+    {
+      "kind": "login_extract",
+      "id": "login-orches-c-token-bare",
+      "input": {
+        "cookies": {
+          "ORCHES-C-TOKEN": "cGM6MTM5MDAxMzkwMDA6U1lOVEhCfHRva3x4eXp8MTg5MzQ1NjAwMDAwMA=="
+        },
+        "localStorages": []
+      },
+      "expected": [
+        [
+          "cGM6MTM5MDAxMzkwMDA6U1lOVEhCfHRva3x4eXp8MTg5MzQ1NjAwMDAwMA==",
+          "13900139000",
+          "ORCHES-C-TOKEN"
+        ]
+      ]
+    },
+    {
+      "kind": "login_extract",
+      "id": "login-uppercase-authorization-basic",
+      "input": {
+        "cookies": {
+          "AUTHORIZATION": "Basic cGM6dXNlci50ZXN0QGV4YW1wbGUuY29tOlNZTlRIQ3x0b2t8eHl6fDE4OTM0NTYwMDAwMDA="
+        },
+        "localStorages": []
+      },
+      "expected": [
+        [
+          "cGM6dXNlci50ZXN0QGV4YW1wbGUuY29tOlNZTlRIQ3x0b2t8eHl6fDE4OTM0NTYwMDAwMDA=",
+          "user.test@example.com",
+          "AUTHORIZATION"
+        ]
+      ]
+    },
+    {
+      "kind": "login_extract",
+      "id": "login-logininfo-plain-json",
+      "input": {
+        "cookies": {
+          "logininfo": "{\"account\": \"13800138000\", \"authToken\": \"SYNTHLI1|a|b|1893456000000\"}"
+        },
+        "localStorages": []
+      },
+      "expected": [
+        [
+          "cGM6MTM4MDAxMzgwMDA6U1lOVEhMSTF8YXxifDE4OTM0NTYwMDAwMDA=",
+          "13800138000",
+          "logininfo"
+        ]
+      ]
+    },
+    {
+      "kind": "login_extract",
+      "id": "login-logininfo-double-json-encoded",
+      "input": {
+        "cookies": {
+          "logininfo": "\"{\\\"account\\\": \\\"13800138000\\\", \\\"authToken\\\": \\\"SYNTHLI2|a|b|1893456000000\\\"}\""
+        },
+        "localStorages": []
+      },
+      "expected": [
+        [
+          "cGM6MTM4MDAxMzgwMDA6U1lOVEhMSTJ8YXxifDE4OTM0NTYwMDAwMDA=",
+          "13800138000",
+          "logininfo"
+        ]
+      ]
+    },
+    {
+      "kind": "login_extract",
+      "id": "login-logininfo-urlencoded-json",
+      "input": {
+        "cookies": {
+          "logininfo": "%7B%22account%22%3A%20%22user.test%40example.com%22%2C%20%22authToken%22%3A%20%22SYNTHLI3%7Ca%7Cb%7C1893456000000%22%7D"
+        },
+        "localStorages": []
+      },
+      "expected": [
+        [
+          "cGM6dXNlci50ZXN0QGV4YW1wbGUuY29tOlNZTlRITEkzfGF8YnwxODkzNDU2MDAwMDAw",
+          "user.test@example.com",
+          "logininfo"
+        ]
+      ],
+      "notes": "logininfo 经 _json_field 先 unquote 再 json.loads，URL-encoded JSON 可识别；与 authorization 行为不同。"
+    },
+    {
+      "kind": "login_extract",
+      "id": "login-simplify-account-token-key",
+      "input": {
+        "cookies": {
+          "ORCHES-I-ACCOUNT-SIMPLIFY": "{\"accountPhone\": \"13900139000\", \"auth_token\": \"SYNTHS1|a|b|1893456000000\"}"
+        },
+        "localStorages": []
+      },
+      "expected": [
+        [
+          "cGM6MTM5MDAxMzkwMDA6U1lOVEhTMXxhfGJ8MTg5MzQ1NjAwMDAwMA==",
+          "13900139000",
+          "ORCHES-I-ACCOUNT-SIMPLIFY"
+        ]
+      ]
+    },
+    {
+      "kind": "login_extract",
+      "id": "login-auth-token-with-simplify-account",
+      "input": {
+        "cookies": {
+          "auth_token": "synthetic-cookie-token-001",
+          "ORCHES-I-ACCOUNT-SIMPLIFY": "{\"account\": \"13800138000\"}"
+        },
+        "localStorages": []
+      },
+      "expected": [
+        [
+          "cGM6MTM4MDAxMzgwMDA6c3ludGhldGljLWNvb2tpZS10b2tlbi0wMDE=",
+          "13800138000",
+          "auth_token"
+        ]
+      ]
+    },
+    {
+      "kind": "login_extract",
+      "id": "login-auth-token-with-encrypt-b64-account",
+      "input": {
+        "cookies": {
+          "auth_token": "synthetic-cookie-token-002",
+          "ORCHES-I-ACCOUNT-ENCRYPT": "MTM4MDAxMzgwMDA"
+        },
+        "localStorages": []
+      },
+      "expected": [
+        [
+          "cGM6MTM4MDAxMzgwMDA6c3ludGhldGljLWNvb2tpZS10b2tlbi0wMDI=",
+          "13800138000",
+          "auth_token"
+        ]
+      ]
+    },
+    {
+      "kind": "login_extract",
+      "id": "login-auth-token-with-encrypt-email",
+      "input": {
+        "cookies": {
+          "auth_token": "synthetic-cookie-token-003",
+          "ORCHES-I-ACCOUNT-ENCRYPT": "dXNlci50ZXN0QGV4YW1wbGUuY29t"
+        },
+        "localStorages": []
+      },
+      "expected": [
+        [
+          "cGM6dXNlci50ZXN0QGV4YW1wbGUuY29tOnN5bnRoZXRpYy1jb29raWUtdG9rZW4tMDAz",
+          "user.test@example.com",
+          "auth_token"
+        ]
+      ]
+    },
+    {
+      "kind": "login_extract",
+      "id": "login-auth-token-no-account-no-candidate",
+      "input": {
+        "cookies": {
+          "auth_token": "synthetic-cookie-token-004",
+          "logininfo": "{\"authToken\": \"SYNTHLI4\"}"
+        },
+        "localStorages": []
+      },
+      "expected": [],
+      "notes": "有 authToken / auth_token 但无 account 时不产出第 2、3 类候选。"
+    },
+    {
+      "kind": "login_extract",
+      "id": "login-logininfo-token-only-no-account",
+      "input": {
+        "cookies": {
+          "logininfo": "{\"authToken\": \"SYNTHLI5\"}"
+        },
+        "localStorages": []
+      },
+      "expected": []
+    },
+    {
+      "kind": "login_extract",
+      "id": "login-localstorage-auth-token-fallback",
+      "input": {
+        "cookies": {
+          "ORCHES-I-ACCOUNT-ENCRYPT": "MTM4MDAxMzgwMDA"
+        },
+        "localStorages": [
+          {
+            "auth_token": "synthetic-ls-token-005"
+          }
+        ]
+      },
+      "expected": [
+        [
+          "cGM6MTM4MDAxMzgwMDA6c3ludGhldGljLWxzLXRva2VuLTAwNQ==",
+          "13800138000",
+          "auth_token"
+        ]
+      ],
+      "notes": "auth_token 优先取 cookies 同名值，缺失时回退 localStorage。"
+    },
+    {
+      "kind": "login_extract",
+      "id": "login-email-account-in-logininfo",
+      "input": {
+        "cookies": {
+          "logininfo": "{\"msisdn\": \"user.test@example.com\", \"token\": \"SYNTHLI6|a|b|1893456000000\"}"
+        },
+        "localStorages": []
+      },
+      "expected": [
+        [
+          "cGM6dXNlci50ZXN0QGV4YW1wbGUuY29tOlNZTlRITEk2fGF8YnwxODkzNDU2MDAwMDAw",
+          "user.test@example.com",
+          "logininfo"
+        ]
+      ]
+    },
+    {
+      "kind": "login_extract",
+      "id": "login-account-fallback-orches-c-account",
+      "input": {
+        "cookies": {
+          "auth_token": "synthetic-cookie-token-006",
+          "ORCHES-C-ACCOUNT": "MTM5MDAxMzkwMDA="
+        },
+        "localStorages": []
+      },
+      "expected": [
+        [
+          "cGM6MTM5MDAxMzkwMDA6c3ludGhldGljLWNvb2tpZS10b2tlbi0wMDY=",
+          "13900139000",
+          "auth_token"
+        ]
+      ]
+    },
+    {
+      "kind": "login_extract",
+      "id": "login-invalid-base64-cookies-safe",
+      "input": {
+        "cookies": {
+          "authorization": "%%%invalid%%%",
+          "ORCHES-C-TOKEN": "aGVsbG8",
+          "ORCHES-I-ACCOUNT-ENCRYPT": "%%%"
+        },
+        "localStorages": []
+      },
+      "expected": [],
+      "notes": "非 Basic 分支有 try/except，非法 base64 不崩溃不产出。注意 Python 原代码 Basic 分支 line 144 未捕获 padding 异常（如 Basic %%% 会抛 binascii.Error）；跨语言向量避开该崩溃输入，Rust 端按 L0 单测要求对 Basic 非法 base64 也不 panic 并返回空候选（有意安全增强）。"
+    },
+    {
+      "kind": "login_extract",
+      "id": "login-basic-valid-b64-non-pc",
+      "input": {
+        "cookies": {
+          "authorization": "Basic bm90LXBjOnh5eg=="
+        },
+        "localStorages": []
+      },
+      "expected": []
+    },
+    {
+      "kind": "login_extract",
+      "id": "login-basic-valid-b64-non-utf8",
+      "input": {
+        "cookies": {
+          "authorization": "Basic //76"
+        },
+        "localStorages": []
+      },
+      "expected": [],
+      "notes": "Basic 后 base64 合法但解码非 UTF-8 / 非 pc: 前缀，errors=ignore 后不产出。"
+    },
+    {
+      "kind": "login_extract",
+      "id": "login-non-pc-prefix-authorization-ignored",
+      "input": {
+        "cookies": {
+          "authorization": "c3NvOjEzODAwMTM4MDAwOnRva2Vu"
+        },
+        "localStorages": []
+      },
+      "expected": []
+    },
+    {
+      "kind": "login_extract",
+      "id": "login-priority-order-multiple-sources",
+      "input": {
+        "cookies": {
+          "authorization": "Basic cGM6MTM4MDAxMzgwMDA6U1lOVEh8YWJjfGRlZnwxODkzNDU2MDAwMDAw",
+          "ORCHES-C-TOKEN": "Basic cGM6MTM5MDAxMzkwMDA6U1lOVEhCfHRva3x4eXp8MTg5MzQ1NjAwMDAwMA==",
+          "logininfo": "{\"account\": \"13800138000\", \"authToken\": \"SYNTHLI7|a|b|1893456000000\"}",
+          "auth_token": "synthetic-cookie-token-007"
+        },
+        "localStorages": [
+          {
+            "ORCHES-C-TOKEN": "Basic cGM6MTM5MDAxMzkwMDA6U1lOVEhCfHRva3x4eXp8MTg5MzQ1NjAwMDAwMA=="
+          }
+        ]
+      },
+      "expected": [
+        [
+          "cGM6MTM4MDAxMzgwMDA6U1lOVEh8YWJjfGRlZnwxODkzNDU2MDAwMDAw",
+          "13800138000",
+          "authorization"
+        ],
+        [
+          "cGM6MTM5MDAxMzkwMDA6U1lOVEhCfHRva3x4eXp8MTg5MzQ1NjAwMDAwMA==",
+          "13900139000",
+          "ORCHES-C-TOKEN"
+        ],
+        [
+          "cGM6MTM4MDAxMzgwMDA6U1lOVEhMSTd8YXxifDE4OTM0NTYwMDAwMDA=",
+          "13800138000",
+          "logininfo"
+        ],
+        [
+          "cGM6MTM4MDAxMzgwMDA6c3ludGhldGljLWNvb2tpZS10b2tlbi0wMDc=",
+          "13800138000",
+          "auth_token"
+        ]
+      ],
+      "notes": "同键 localStorage 覆盖 cookie（all_kv 合并顺序）；候选按 authorization→ORCHES-C-TOKEN→AUTHORIZATION→logininfo→auth_token 顺序。"
+    },
+    {
+      "kind": "login_extract",
+      "id": "login-cross-source-account-token-pairing-quirk",
+      "input": {
+        "cookies": {
+          "logininfo": "{\"account\": \"13800138000\"}",
+          "ORCHES-I-ACCOUNT-SIMPLIFY": "{\"account\": \"13900139000\", \"authToken\": \"SYNTHQ|a|b|1893456000000\"}"
+        },
+        "localStorages": []
+      },
+      "expected": [
+        [
+          "cGM6MTM4MDAxMzgwMDA6U1lOVEhRfGF8YnwxODkzNDU2MDAwMDAw",
+          "13800138000",
+          "ORCHES-I-ACCOUNT-SIMPLIFY"
+        ]
+      ],
+      "notes": "Python 先选定首个非空 account（logininfo 优先），随后循环每个来源只取 token 并与该共享 account 配对；如实记录原行为。"
+    },
+    {
+      "kind": "login_extract",
+      "id": "login-empty-inputs",
+      "input": {
+        "cookies": {},
+        "localStorages": []
+      },
+      "expected": []
+    },
+    {
+      "kind": "link_expiration_bounds",
+      "id": "linkexp-expired-2020-default-ttl",
+      "input": {
+        "url": "https://cdn.example.test/file.bin?X-Amz-Date=20200101T000000Z&X-Amz-Expires=600"
+      },
+      "expected": 0.0
+    },
+    {
+      "kind": "link_expiration_bounds",
+      "id": "linkexp-expired-2020-short-ttl",
+      "input": {
+        "url": "https://cdn.example.test/a?b=1&X-Amz-Expires=1&X-Amz-Date=20200101T000000Z"
+      },
+      "expected": 0.0
+    },
+    {
+      "kind": "link_expiration_bounds",
+      "id": "linkexp-expired-zero-ttl",
+      "input": {
+        "url": "https://cdn.example.test/a?X-Amz-Date=20200101T000000Z&X-Amz-Expires=0"
+      },
+      "expected": 0.0
+    },
+    {
+      "kind": "link_expiration_bounds",
+      "id": "linkexp-expired-negative-ttl",
+      "input": {
+        "url": "https://cdn.example.test/a?X-Amz-Date=20200101T000000Z&X-Amz-Expires=-100"
+      },
+      "expected": 0.0
+    },
+    {
+      "kind": "link_expiration_bounds",
+      "id": "linkexp-no-query-params",
+      "input": {
+        "url": "https://cdn.example.test/file.bin"
+      },
+      "expected": 840.0
+    },
+    {
+      "kind": "link_expiration_bounds",
+      "id": "linkexp-empty-query",
+      "input": {
+        "url": "https://cdn.example.test/file.bin?"
+      },
+      "expected": 840.0
+    },
+    {
+      "kind": "link_expiration_bounds",
+      "id": "linkexp-only-amz-date",
+      "input": {
+        "url": "https://cdn.example.test/file.bin?X-Amz-Date=20200101T000000Z"
+      },
+      "expected": 840.0
+    },
+    {
+      "kind": "link_expiration_bounds",
+      "id": "linkexp-only-amz-expires",
+      "input": {
+        "url": "https://cdn.example.test/file.bin?X-Amz-Expires=600"
+      },
+      "expected": 840.0
+    },
+    {
+      "kind": "link_expiration_bounds",
+      "id": "linkexp-invalid-date-format",
+      "input": {
+        "url": "https://cdn.example.test/file.bin?X-Amz-Date=2020-01-01&X-Amz-Expires=600"
+      },
+      "expected": 840.0
+    },
+    {
+      "kind": "link_expiration_bounds",
+      "id": "linkexp-invalid-expires-string",
+      "input": {
+        "url": "https://cdn.example.test/file.bin?X-Amz-Date=20200101T000000Z&X-Amz-Expires=abc"
+      },
+      "expected": 840.0
+    },
+    {
+      "kind": "link_expiration_bounds",
+      "id": "linkexp-lowercase-amz-keys-not-matched",
+      "input": {
+        "url": "https://cdn.example.test/file.bin?x-amz-date=20200101T000000Z&x-amz-expires=600"
+      },
+      "expected": 840.0
+    },
+    {
+      "kind": "link_expiration_bounds",
+      "id": "linkexp-first-duplicate-amz-date-wins",
+      "input": {
+        "url": "https://cdn.example.test/file.bin?X-Amz-Date=20200101T000000Z&X-Amz-Date=29990101T000000Z&X-Amz-Expires=60"
+      },
+      "expected": 0.0
+    },
+    {
+      "kind": "link_expiration_bounds",
+      "id": "linkexp-unrelated-query-params",
+      "input": {
+        "url": "https://cdn.example.test/file.bin?token=SYNTH_PUBLIC_LINK_TOKEN&foo=bar"
+      },
+      "expected": 840.0
+    },
+    {
+      "kind": "link_expiration_bounds",
+      "id": "linkexp-expired-in-fragment-only",
+      "input": {
+        "url": "https://cdn.example.test/file.bin#X-Amz-Date=20200101T000000Z&X-Amz-Expires=600"
+      },
+      "expected": 840.0
+    }
+  ]
+}
