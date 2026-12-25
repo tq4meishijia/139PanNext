@@ -371,9 +371,9 @@ export interface NativeDropPayload { paths: string[] }          // native-drop
 
 补充说明：`@tauri-apps/plugin-opener` 也已安装，但本地文件/目录打开统一走本应用的 `open_local_path` 命令（后端 `explorer` 定位文件且防执行可执行文件）；直链弹窗「在浏览器打开」可用官方封装 `import { openUrl } from '@tauri-apps/plugin-opener'` -> `await openUrl(url)`（底层 `plugin:opener|open_url`）。本契约已在 §6 capabilities 中加入经源码核实的 `opener:allow-open-url` 与 `opener:allow-default-urls`（scope 自带 `http://*`、`https://*` 等），`http/https` 直链开箱可用；前端保留复制链接兜底作为异常降级即可。
 
-## 6. 推荐的 `src-tauri/capabilities/default.json`
+## 6. 已落地的 `src-tauri/capabilities/default.json`
 
-后端落地时写入此文件（当前架构阶段未修改仓库任何非授权文件）。已逐项核对 `tauri-plugin-dialog 2.9.0`、`notification 2.8.1`、`clipboard-manager 2.5.0` 的真实权限名：
+已写入仓库并逐项核对 `tauri-plugin-dialog 2.9.0`、`notification 2.8.1`、`clipboard-manager 2.5.0` 的真实权限名；主窗口专用，远程登录窗口未列入：
 
 ```json
 {

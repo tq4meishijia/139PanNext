@@ -10,16 +10,30 @@
   - `139PanNext_0.1.0_x64-setup.exe`：`915179ceab025ea9d875cab21e970813b80c24ce5d61e2131de68b6e63011941`
 
 ## 契约与说明
-- `README.md`、`DECISIONS.md`、`PROJECT_STATE.md`
-- `docs/SPEC.md`、`docs/IPC_CONTRACT.md`、`docs/QA_PLAN.md`、`DESIGN.md`
+- [`README.md`](../README.md)、[`DECISIONS.md`](../DECISIONS.md)、[`PROJECT_STATE.md`](../PROJECT_STATE.md)
+- [`docs/SPEC.md`](SPEC.md)、[`docs/IPC_CONTRACT.md`](IPC_CONTRACT.md)、[`docs/QA_PLAN.md`](QA_PLAN.md)、[`DESIGN.md`](../DESIGN.md)
+- `v0.1.0` tag 指向 `742834a`；AI 原生改造（版本 `0.2.0`）对应 `v0.2.0` tag
 
 ## 验收证据
-- 真机 E2E 18/18 报告：`C:/tmp/pannext-e2e/full-r4/report.json`（日志 `C:/tmp/pannext-e2e/full-r4.log`，截图/证据同目录）
-- E2E 离线自检：`tests/e2e/SELF_CHECK.json`
-- Rust/前端本地回归记录：`PROJECT_STATE.md`「独立复验结果」段
-- 向量基线：`tests/vectors/protocol_vectors.json`、`scripts/verify_vectors.py`、`src-tauri/examples/vector_runner.rs`
-- Release 构建日志：`C:/tmp/pannext-release-build-r2.log`
+- 真机 E2E 18/18 报告：`C:/tmp/pannext-e2e/full-r4/report.json`（开发机本地路径；日志与截图同目录）
+- E2E 离线自检：[`tests/e2e/SELF_CHECK.json`](../tests/e2e/SELF_CHECK.json)
+- Rust/前端本地回归记录：[`PROJECT_STATE.md`](../PROJECT_STATE.md)「独立复验结果」段
+- 向量基线：[`tests/vectors/protocol_vectors.json`](../tests/vectors/protocol_vectors.json)、[`scripts/verify_vectors.py`](../scripts/verify_vectors.py)、[`src-tauri/examples/vector_runner.rs`](../src-tauri/examples/vector_runner.rs)
+- Release 构建日志：`C:/tmp/pannext-release-build-r2.log`（开发机本地路径）
 
 ## 未竟事项（如实记录）
 - 内嵌 WebView2 登录窗的交互式真机登录未由真人操作；本轮全功能回归通过「从旧版配置一键导入 → DPAPI 凭据 → 真实云盘接口」完成
 - 未做公网分发、未写任何开机自启项（按 D06 硬约束）
+
+## AI 原生改造交接（2026-12-25）
+- 架构与接入说明：[`docs/AI_NATIVE.md`](AI_NATIVE.md)
+- Skill：[`skills/pannext/SKILL.md`](../skills/pannext/SKILL.md)（已同步复制到 `~/.workbuddy/skills/pannext/SKILL.md`）
+- 无头能力层与入口：[`src-tauri/src/ai/`](../src-tauri/src/ai/)、[`pannext-cli.rs`](../src-tauri/src/bin/pannext-cli.rs)、[`pannext-mcp.rs`](../src-tauri/src/bin/pannext-mcp.rs)
+- 测试：[`src-tauri/tests/ai_native.rs`](../src-tauri/tests/ai_native.rs)（8 项）与 [`scripts/test_ai_native.py`](../scripts/test_ai_native.py)（186 项全量回归；Rust 全量 31/31、前端 43/43、218 向量全过）
+- 未竟事项：无；真实账号只读验证中 `~/.cmcc139.json` 的短期 token 被云端判为非法（同桌面 App 行为），无头通道需重新登录或刷新会话。
+
+## 文档审阅与修正（2026-12-25）
+- [`README.md`](../README.md) 补全核心特性、环境要求与安装、配置说明、快速上手、常用命令、使用示例、常见问题、贡献指南与待补充项；修正 `v0.1.0` tag 状态、开发机硬编码路径与不可直接执行的 CLI 示例。
+- [`docs/QA_PLAN.md`](QA_PLAN.md) 修正不存在的 `--bin vector_runner` 命令并登记 AI 原生测试；[`docs/IPC_CONTRACT.md`](IPC_CONTRACT.md) §6 更新为「已落地」；[`PROJECT_STATE.md`](../PROJECT_STATE.md) 同步 Phase 6 与测试基线。
+- 待补充项集中在 `README.md` 末尾（许可证、CONTRIBUTING、CI、通用免 VS 脚本、公网分发地址、交互式真机登录验收）。
+

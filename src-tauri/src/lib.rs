@@ -1,3 +1,4 @@
+pub mod ai;
 pub mod aria2;
 pub mod commands;
 pub mod credential;

@@ -106,9 +106,12 @@ pub async fn add_cloud_downloads(items: Option<Vec<FileItem>>, remote_paths: Opt
     add_cloud_items(&state, items, remote_paths, dir, None).await
 }
 
-#[tauri::command(rename_all = "camelCase")]
-pub async fn add_url_downloads(urls: Vec<String>, dir: Option<String>, state: State<'_, Arc<AppState>>) -> Result<AddDownloadsResult, String> {
-    let target_dir = resolve_target_dir(&state, dir)?;
+pub(crate) async fn add_url_items(
+    state: &Arc<AppState>,
+    urls: Vec<String>,
+    dir: Option<String>,
+) -> Result<AddDownloadsResult, String> {
+    let target_dir = resolve_target_dir(state, dir)?;
     let mut flat = Vec::new();
     for chunk in urls {
         for line in chunk.split(['\n', '\r']) {
@@ -141,6 +144,11 @@ pub async fn add_url_downloads(urls: Vec<String>, dir: Option<String>, state: St
         return Err(format!("ERR_TASK_START_FAILED:{reason}"));
     }
     Ok(AddDownloadsResult { gids, failed })
+}
+
+#[tauri::command(rename_all = "camelCase")]
+pub async fn add_url_downloads(urls: Vec<String>, dir: Option<String>, state: State<'_, Arc<AppState>>) -> Result<AddDownloadsResult, String> {
+    add_url_items(&state, urls, dir).await
 }
 
 #[tauri::command(rename_all = "camelCase")]
