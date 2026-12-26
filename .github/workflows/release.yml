@@ -111,7 +111,7 @@ jobs:
         run: npm run updater:test
 
       - name: Run Rust library tests
-        run: cargo test --lib --locked
+        run: cargo test --manifest-path src-tauri/Cargo.toml --lib --locked
 
       - name: Build Tauri release and NSIS installer
         run: npm run tauri build
