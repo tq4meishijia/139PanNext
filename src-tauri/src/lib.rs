@@ -126,6 +126,10 @@ pub fn run() {
             features::float_window::float_resume_all,
             features::float_window::float_open_main,
             features::float_window::float_start_drag,
+            commands::thumbnails::f22_get_thumbnail,
+            commands::thumbnails::f22_get_thumbnail_cache_stats,
+            commands::thumbnails::f22_clear_thumbnail_cache,
+            commands::clipboard_upload::f22_upload_clipboard_screenshot,
         ])
         .setup(|app| {
             let state = AppState::init(app_data_dir_path(app));
@@ -133,6 +137,14 @@ pub fn run() {
             state.install_app(&app.handle());
             // F18：按持久化偏好恢复桌面悬浮窗（默认关闭；失败自动回退偏好，不影响主窗口）。
             state.restore_float_on_startup();
+
+            // F22：持久缩略图缓存（AppData/cache/thumbnails）+ 剪贴板截图临时目录周期清理。
+            let thumbnail_cache = features::thumbnail_cache::ThumbnailCache::new(
+                state.app_data_dir.join("cache").join("thumbnails"),
+            );
+            app.manage(thumbnail_cache.clone());
+            thumbnail_cache.spawn_maintenance();
+            features::clipboard_upload::spawn_maintenance(Arc::downgrade(&state));
 
             let show_item = MenuItemBuilder::with_id("tray-show", "显示 139PanNext").build(app)?;
             let quit_item = MenuItemBuilder::with_id("tray-quit", "退出").build(app)?;

@@ -1,4 +1,5 @@
 pub mod archive;
+pub mod clipboard_upload;
 pub mod download;
 pub mod files;
 pub mod native;
@@ -6,4 +7,5 @@ pub mod notifications;
 pub mod search;
 pub mod preview;
 pub mod session;
+pub mod thumbnails;
 pub mod transfer;
