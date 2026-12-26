@@ -12,6 +12,7 @@ use crate::credential::{
 };
 use crate::features::notifications::NotificationService;
 use crate::features::prevent_sleep::{PreventSleepController, PreventSleepStatus};
+use crate::features::queue_store::{QueueLoadReport, QueueStore, QUEUE_FILE_NAME};
 use crate::login::LoginManager;
 use crate::path_utils::validate_dir_common;
 use crate::protocol::client::{CmccClient, HttpClients, SessionData};
@@ -32,12 +33,12 @@ pub struct AppState {
     pub login: Arc<LoginManager>,
     pub uploads: Arc<UploadManager>,
     pub aria2: Arc<Aria2Manager>,
-    /// 上传/下载终态通知的状态机与节流器（后台轮询每秒驱动）。
     pub notifications: Arc<NotificationService>,
-    /// F21：传输期间阻止系统空闲休眠（专用管理线程 + 可注入后端）。
+    /// F21：传输期间阻止系统空闲休眠。
     pub prevent_sleep: Arc<PreventSleepController>,
-    /// F18：桌面悬浮窗控制器（创建/复用/销毁 `float` 窗口，见 features/float_window.rs）。
     pub float_window: FloatWindowController,
+    pub queue_store: Arc<QueueStore>,
+    pub queue_load_report: QueueLoadReport,
 }
 
 impl AppState {
@@ -78,6 +79,11 @@ impl AppState {
         let uploads = UploadManager::new(client.clone(), persisted.transfer_settings());
         let aria2 = Arc::new(Aria2Manager::new());
         let prevent_sleep = PreventSleepController::new(persisted.prevent_sleep);
+        // F02：打开队列持久化存储（损坏/版本问题存储层自行备份并重建）。
+        let (queue_store, queue_load_report) = QueueStore::open(app_data_dir.join(QUEUE_FILE_NAME));
+        uploads.attach_queue_store(queue_store.clone());
+        uploads.restore_from_queue_store();
+        aria2.attach_queue_store(queue_store.clone());
         let aria2_weak = Arc::downgrade(&aria2);
         let float_window = FloatWindowController::new(persisted.float_widget_enabled);
         // 后台预热 aria2 时通过全局弱引用注册（AppState 在 install_app 中触发 start）
@@ -96,6 +102,8 @@ impl AppState {
             notifications: Arc::new(NotificationService::new()),
             prevent_sleep,
             float_window,
+            queue_store,
+            queue_load_report,
         });
         let _ = aria2_weak;
         state
@@ -115,6 +123,8 @@ impl AppState {
             })
         });
         self.login.set_base_client(self.client());
+        // F02：后台兜底刷盘（被节流的进度脏区）——需在 aria2 启动前挂好，保证队列恢复后的状态能落盘。
+        self.queue_store.spawn_flush_task();
         self.uploads.spawn_scheduler();
         self.prevent_sleep.attach_app(app.clone());
 

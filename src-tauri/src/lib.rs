@@ -236,6 +236,9 @@ pub fn run() {
                     if !released {
                         eprintln!("[prevent-sleep] 退出时未能确认复位系统空闲阻止（见 last_error）；管理线程退出/进程终止后请求随之释放");
                     }
+
+                    // F02：退出前把队列里尚未落盘的脏区（被节流的进度等）刷盘。
+                    let _ = st.queue_store.flush_pending();
                 }
             }
         }

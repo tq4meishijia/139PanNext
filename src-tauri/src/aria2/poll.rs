@@ -3,6 +3,7 @@ use std::sync::Arc;
 use serde_json::{json, Value};
 
 use super::{Aria2Manager, Aria2RpcClient};
+use crate::features::queue_store::PersistUrgency;
 use crate::types::{DownloadEngineState, DownloadStatus, DownloadSourceKind, DownloadTask, DownloadUpdatedPayload};
 use crate::protocol::json_ext::{v_str, v_u64};
 
@@ -27,6 +28,10 @@ impl Aria2Manager {
     pub(crate) async fn poll_tick(self: &Arc<Self>, rpc: &Arc<Aria2RpcClient>) {
         // 旧引擎世代遗留的轮询任务（重启/重新拉起后尚未退出）不得对新引擎的 Running 状态触发自动重启。
         if !self.is_current_rpc(rpc).await {
+            return;
+        }
+        // F02：队列恢复进行中跳过本轮轮询，避免中间态与恢复后的统一刷新/落盘交错。
+        if self.recovering.load(std::sync::atomic::Ordering::SeqCst) {
             return;
         }
         match self.collect_and_compare(rpc, false).await {
@@ -85,14 +90,32 @@ impl Aria2Manager {
         let metas = self.metas.lock().clone();
         let old_tasks = self.tasks.lock().clone();
         let mut tasks = build_tasks(active, waiting, stopped, &metas, &old_tasks);
+        // F02：把已归档（Complete/Error 且已不在 aria2 列表）的历史任务合回视图，避免被覆盖丢失。
+        {
+            let archived = self.archived.lock().clone();
+            for a in archived {
+                if !tasks.iter().any(|t| t.gid == a.gid) {
+                    tasks.push(a);
+                }
+            }
+        }
         tasks.sort_by(|a, b| b.created_at.cmp(&a.created_at).then_with(|| b.gid.cmp(&a.gid)));
         let changed = tasks != old_tasks;
+        let status_changed = tasks.len() != old_tasks.len()
+            || tasks
+                .iter()
+                .any(|t| old_tasks.iter().find(|o| o.gid == t.gid).map(|o| o.status != t.status).unwrap_or(true));
         *self.tasks.lock() = tasks.clone();
-        if changed || force_emit {
+        // 恢复期间不派发中间态事件、不落盘；恢复完成后由 recover_after_ready 统一 refresh_and_emit。
+        let recovering = self.recovering.load(std::sync::atomic::Ordering::SeqCst);
+        if !recovering && (changed || force_emit) {
             if let Some(app) = self.app_ref() {
                 use tauri::Emitter;
                 let _ = app.emit("download://updated", DownloadUpdatedPayload { tasks });
             }
+        }
+        if !recovering && (changed || force_emit) {
+            self.persist_downloads(if status_changed { PersistUrgency::Now } else { PersistUrgency::Throttled });
         }
         Ok(())
     }

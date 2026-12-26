@@ -16,6 +16,10 @@ use tokio_util::sync::CancellationToken;
 use crate::protocol::client::CmccClient;
 use crate::protocol::json_ext::{data_or_empty, v_bool, v_str, v_u64};
 use crate::protocol::to_ipc_err;
+use crate::features::queue_recovery::{is_valid_persisted_upload, recover_upload_task};
+use crate::features::queue_store::{
+    prune_uploads, redact_sensitive, PersistUrgency, PersistedUpload, QueueStore,
+};
 use crate::types::{
     TransferStatus, TransferSettings, TransferTask, TransferUpdatedPayload,
 };
@@ -54,6 +58,10 @@ pub struct UploadManager {
     wake: tokio::sync::Notify,
     app: Mutex<Option<AppHandle>>,
     client: parking_lot::RwLock<CmccClient>,
+    /// F02：队列持久化存储（未接入时为 None，行为与旧版一致）。
+    queue_store: Mutex<Option<Arc<QueueStore>>>,
+    /// 串行化「生成快照 + 落盘」，避免旧快照后写覆盖新快照。
+    persist_gate: Mutex<()>,
 }
 
 impl UploadManager {
@@ -68,6 +76,8 @@ impl UploadManager {
             wake: tokio::sync::Notify::new(),
             app: Mutex::new(None),
             client: parking_lot::RwLock::new(client),
+            queue_store: Mutex::new(None),
+            persist_gate: Mutex::new(()),
         })
     }
 
@@ -82,6 +92,105 @@ impl UploadManager {
     pub fn update_settings(&self, s: &TransferSettings) {
         let _ = self.settings_tx.send(s.clone());
         self.wake.notify_one();
+    }
+
+    // -----------------------------------------------------------------------
+    // F02：队列持久化 / 恢复
+    // -----------------------------------------------------------------------
+
+    /// 接入持久化存储（由 AppState::init 在调度器启动前调用一次）。
+    pub fn attach_queue_store(&self, store: Arc<QueueStore>) {
+        *self.queue_store.lock() = Some(store);
+    }
+
+    fn queue_store(&self) -> Option<Arc<QueueStore>> {
+        self.queue_store.lock().clone()
+    }
+
+    /// 构造上传分区的持久化快照（脱敏 + 终态历史上限）。
+    fn persisted_snapshot(&self) -> Vec<PersistedUpload> {
+        let max_history = self.queue_store().map(|s| s.max_history()).unwrap_or(200);
+        let tasks: Vec<TransferTask> = self.tasks.lock().values().map(|r| r.task.clone()).collect();
+        let mut out: Vec<PersistedUpload> = tasks
+            .into_iter()
+            .map(|t| {
+                let completed = t.status == TransferStatus::Completed;
+                PersistedUpload {
+                    id: t.id,
+                    kind: if t.kind.is_empty() { "upload".to_string() } else { t.kind },
+                    name: t.name,
+                    local_path: t.local_path,
+                    remote_path: t.remote_path,
+                    total_bytes: t.total_bytes,
+                    transferred_bytes: if completed { t.total_bytes.max(t.transferred_bytes) } else { t.transferred_bytes },
+                    status: t.status,
+                    error: t.error.as_deref().filter(|s| !s.is_empty()).map(redact_sensitive),
+                    created_at: t.created_at,
+                    updated_at: t.updated_at,
+                }
+            })
+            .collect();
+        prune_uploads(&mut out, max_history);
+        out
+    }
+
+    /// 把当前上传队列落盘；`Throttled` 用于高频进度事件（按存储层最小间隔合并）。
+    fn persist(&self, urgency: PersistUrgency) {
+        let Some(store) = self.queue_store() else { return };
+        let _gate = self.persist_gate.lock();
+        let snapshot = self.persisted_snapshot();
+        // 写入失败时存储层内部已记录脱敏日志并保留脏区，由后台刷盘任务/下一次写入重试。
+        let _ = store.replace_uploads(snapshot, urgency);
+    }
+
+    /// 从持久队列恢复上传任务（应用启动时在调度器启动前调用一次；幂等）。
+    ///
+    /// 映射规则见 [`crate::features::queue_recovery::recover_upload_task`]：
+    /// Running/Queued → Queued（重置分片与进度，由调度器自动续传），Paused 保持暂停，
+    /// Completed/Canceled/Failed 原样保留（终态不复活，但取消/失败仍可被用户手动重试）。
+    pub fn restore_from_queue_store(&self) -> usize {
+        let Some(store) = self.queue_store() else { return 0 };
+        let persisted = store.snapshot().uploads;
+        let now = crate::protocol::now_ms();
+        let mut restored: Vec<TransferTask> = Vec::new();
+        {
+            let mut map = self.tasks.lock();
+            let mut controls = self.controls.lock();
+            for p in persisted {
+                if !is_valid_persisted_upload(&p) || map.contains_key(&p.id) {
+                    continue;
+                }
+                let task = recover_upload_task(p, now);
+                controls.insert(
+                    task.id.clone(),
+                    Arc::new(TaskControl {
+                        cancel: CancellationToken::new(),
+                        pause_flag: AtomicBool::new(false),
+                        interrupt_tx: tokio::sync::watch::channel(0u64).0,
+                    }),
+                );
+                map.insert(
+                    task.id.clone(),
+                    TaskRecord {
+                        task: task.clone(),
+                        part_done: HashMap::new(),
+                        session: None,
+                        inflight: Arc::new(AtomicU64::new(0)),
+                        last_emit: Instant::now(),
+                    },
+                );
+                restored.push(task);
+            }
+        }
+        for t in &restored {
+            self.emit_task(t);
+        }
+        if !restored.is_empty() {
+            // 把归一化后的状态（Running→Queued、进度清零）立即写回，避免崩溃前重复套用旧状态。
+            self.persist(PersistUrgency::Now);
+            self.wake.notify_one();
+        }
+        restored.len()
     }
 
     pub fn list(&self) -> Vec<TransferTask> {
@@ -134,6 +243,7 @@ impl UploadManager {
             rec.task.clone()
         };
         self.emit_task(&out);
+        self.persist(PersistUrgency::Throttled);
     }
 
     pub fn enqueue(&self, local_paths: Vec<String>, remote_dir: String) -> Result<Vec<String>, String> {
@@ -196,6 +306,7 @@ impl UploadManager {
             }
         }
         for t in &created_tasks { self.emit_task(t); }
+        self.persist(PersistUrgency::Now);
         self.wake.notify_one();
         Ok(ids)
     }
@@ -246,6 +357,7 @@ impl UploadManager {
             rec.task.clone()
         };
         self.emit_task(&out);
+        self.persist(PersistUrgency::Now);
         Some(out)
     }
 
@@ -329,17 +441,21 @@ impl UploadManager {
                 rec.task.transferred_bytes = 0;
             }
         }
+        self.persist(PersistUrgency::Now);
         self.wake.notify_one();
         Ok(())
     }
 
     pub fn clear_completed(&self) {
-        let mut controls = self.controls.lock();
-        self.tasks.lock().retain(|id, r| {
-            let keep = !matches!(r.task.status, TransferStatus::Completed | TransferStatus::Failed | TransferStatus::Canceled);
-            if !keep { controls.remove(id); }
-            keep
-        });
+        {
+            let mut controls = self.controls.lock();
+            self.tasks.lock().retain(|id, r| {
+                let keep = !matches!(r.task.status, TransferStatus::Completed | TransferStatus::Failed | TransferStatus::Canceled);
+                if !keep { controls.remove(id); }
+                keep
+            });
+        }
+        self.persist(PersistUrgency::Now);
     }
 
     pub fn spawn_scheduler(self: &Arc<Self>) {
@@ -437,6 +553,7 @@ impl UploadManager {
             rec.task.clone()
         };
         self.emit_task(&out);
+        self.persist(PersistUrgency::Now);
     }
 
     pub fn upload_concurrency(&self) -> u32 {
@@ -567,6 +684,7 @@ impl UploadManager {
                         rec.task.transferred_bytes = rec.part_done.values().sum::<u64>().min(total_size);
                     }
                 }
+                self.persist(PersistUrgency::Throttled);
                 self.update_speed(id, &mut last_sample, true);
             }
         }
