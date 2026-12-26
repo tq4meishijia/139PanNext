@@ -36,7 +36,7 @@ async function onToggleStar(item: FileItem) {
 </script>
 
 <template>
-  <div class="file-grid" data-testid="file-grid" role="grid" aria-label="文件网格视图">
+  <div class="file-grid" data-testid="file-grid" data-tab-scroll="files-grid" role="grid" aria-label="文件网格视图">
     <div
       v-for="item in items"
       :key="item.id"
