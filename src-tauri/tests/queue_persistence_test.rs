@@ -128,6 +128,7 @@ fn test_settings(dir: &Path) -> TransferSettings {
         default_download_dir: dir.to_string_lossy().to_string(),
         max_upload_bps: 0,
         max_download_bps: 0,
+        notify_on_complete: false,
     }
 }
 
@@ -1186,6 +1187,7 @@ async fn aria2_restart_restores_downloads_from_persisted_queue() {
         default_download_dir: dl_dir.to_string_lossy().to_string(),
         max_upload_bps: 0,
         max_download_bps: 0,
+        notify_on_complete: false,
     };
     let dl = settings.default_download_dir.clone();
 
