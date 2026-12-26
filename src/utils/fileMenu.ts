@@ -2,6 +2,7 @@ import type { FileItem } from '../types/api';
 import type { MenuItemDef } from '../stores/ui';
 import { useFilesStore } from '../stores/files';
 import { useUiStore } from '../stores/ui';
+import { useShareManageStore } from '../stores/shareManage';
 import { pickUploadFiles } from '../api/client';
 
 export function effectiveSelection(item: FileItem): FileItem[] {
@@ -45,6 +46,16 @@ export function runItemAction(action: string, item: FileItem): void {
     case 'direct-link':
       void files.showDirectLink(item);
       break;
+    case 'share': {
+      if (!files.canWrite.value) {
+        ui.pushToast({ type: 'info', message: '仅个人云新版中的文件或文件夹可以创建分享' });
+        return;
+      }
+      useShareManageStore().openCreate(
+        targets.map((t) => ({ id: t.id, name: t.name, isDir: t.isDir })),
+      );
+      break;
+    }
     case 'rename':
       if (!files.canWrite.value) {
         ui.pushToast({ type: 'info', message: '当前存储域仅支持浏览与下载' });
@@ -108,6 +119,14 @@ export function buildItemMenu(item: FileItem): MenuItemDef[] {
       onSelect: () => runItemAction('direct-link', item),
     });
   }
+
+  items.push({
+    id: 'share',
+    label: multi ? `分享（${targets.length} 项）` : '分享',
+    disabled: !canWrite,
+    title: canWrite ? '创建分享链接' : roTitle,
+    onSelect: () => runItemAction('share', item),
+  });
 
   if (multi) {
     items.push({

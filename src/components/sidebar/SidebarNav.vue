@@ -6,6 +6,7 @@ import {
   HardDrive,
   Link2,
   PanelLeft,
+  Share2,
 } from '@lucide/vue';
 import { useUiStore } from '../../stores/ui';
 import { useFilesStore } from '../../stores/files';
@@ -101,6 +102,18 @@ function goShares() {
       >
         <Link2 :size="16" :stroke-width="1.75" class="nav-icon" />
         <span v-if="!collapsed" class="nav-text">分享链接</span>
+      </button>
+
+      <button
+        type="button"
+        class="nav-item"
+        :class="{ active: ui.state.activeSection === 'share-manage' }"
+        data-testid="nav-share-manage"
+        :title="collapsed ? '我的分享' : undefined"
+        @click="ui.setSection('share-manage')"
+      >
+        <Share2 :size="16" :stroke-width="1.75" class="nav-icon" />
+        <span v-if="!collapsed" class="nav-text">我的分享</span>
       </button>
     </nav>
 

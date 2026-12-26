@@ -9,6 +9,7 @@ import { useFilesStore } from './stores/files';
 import { useDownloadStore } from './stores/downloads';
 import { useTransferStore } from './stores/transfers';
 import { useSettingsStore } from './stores/settings';
+import { useShareManageStore } from './stores/shareManage';
 import { listenSafe, pickUploadFiles } from './api/client';
 
 import TopToolbar from './components/topbar/TopToolbar.vue';
@@ -17,6 +18,9 @@ import StatusBar from './components/StatusBar.vue';
 import FilesView from './views/FilesView.vue';
 import DownloadManagerView from './components/download/DownloadManagerView.vue';
 import UploadTasksView from './components/upload/UploadTasksView.vue';
+import ShareManageView from './components/share/ShareManageView.vue';
+import CreateShareDialog from './components/share/CreateShareDialog.vue';
+import RevokeShareDialog from './components/share/RevokeShareDialog.vue';
 import TransferDrawer from './components/transfer/TransferDrawer.vue';
 import LoginDialog from './components/auth/LoginDialog.vue';
 import TransferSettingsDialog from './components/settings/TransferSettingsDialog.vue';
@@ -35,6 +39,7 @@ const files = useFilesStore();
 const downloads = useDownloadStore();
 const transfers = useTransferStore();
 const settings = useSettingsStore();
+const share = useShareManageStore();
 
 const dragActive = ref(false);
 const mkdirBusy = ref(false);
@@ -102,7 +107,9 @@ function anyModalOpen(): boolean {
       files.state.moveCopyMode ||
       files.state.deleteOpen ||
       files.state.downloadConfirmOpen ||
-      files.state.directLink.open,
+      files.state.directLink.open ||
+      share.state.create.open ||
+      share.state.revoke.open,
   );
 }
 
@@ -141,7 +148,8 @@ function onGlobalKeydown(e: KeyboardEvent) {
   }
   if (key === 'F5' || ((e.ctrlKey || e.metaKey) && (key === 'r' || key === 'R'))) {
     e.preventDefault();
-    void files.refresh();
+    if (currentSection.value === 'share-manage') void share.refresh();
+    else void files.refresh();
     return;
   }
   if ((e.ctrlKey || e.metaKey) && (key === 'n' || key === 'N')) {
@@ -228,6 +236,7 @@ onBeforeUnmount(() => {
       <main class="main-workspace">
         <DownloadManagerView v-if="currentSection === 'downloads'" />
         <UploadTasksView v-else-if="currentSection === 'uploads'" />
+        <ShareManageView v-else-if="currentSection === 'share-manage'" />
         <FilesView v-else />
         <TransferDrawer />
       </main>
@@ -274,6 +283,8 @@ onBeforeUnmount(() => {
       @close="files.state.downloadConfirmOpen = false"
       @confirm="onDownloadConfirm"
     />
+    <CreateShareDialog />
+    <RevokeShareDialog />
 
     <ContextMenu />
     <ToastHost />

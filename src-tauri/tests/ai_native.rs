@@ -102,6 +102,47 @@ async fn dispatch_validates_op_and_params() {
 }
 
 #[tokio::test]
+async fn share_manage_ops_are_catalogued_and_validated_before_network() {
+    let ops = catalog();
+    let find = |name: &str| ops.iter().find(|o| o.name == name).unwrap_or_else(|| panic!("缺少能力 {name}"));
+    let create = find("create_share");
+    assert_eq!(create.group, "share_manage");
+    let req: Vec<&str> = create.params.iter().filter(|p| p.required).map(|p| p.name).collect();
+    assert_eq!(req, vec!["itemIds", "expires", "password"]);
+    let list = find("list_shares");
+    assert_eq!(list.group, "share_manage");
+    let names: Vec<&str> = list.params.iter().map(|p| p.name).collect();
+    assert_eq!(names, vec!["qryType", "page", "pageSize"]);
+    let revoke = find("revoke_shares");
+    assert_eq!(revoke.group, "share_manage");
+    assert_eq!(revoke.params.iter().filter(|p| p.required).map(|p| p.name).collect::<Vec<_>>(), vec!["linkIds"]);
+    // 既有的外部分享链接解析能力必须保留。
+    assert!(ops.iter().any(|o| o.name == "share_list"));
+    assert!(ops.iter().any(|o| o.name == "share_download_url"));
+
+    let ctx = AiContext::new(Some(test_dir("share-manage")));
+    // 参数校验必须在访问网络/登录态之前失败，返回 ERR_PARAM（退出码 6 对应路径/参数错误由 CLI 层映射）。
+    let cases: Vec<(&str, Value, &str)> = vec![
+        ("create_share", json!({"itemIds": [], "expires": "7d", "password": "auto"}), "ERR_PARAM"),
+        ("create_share", json!({"itemIds": ["co-1"], "expires": "30d", "password": "auto"}), "ERR_PARAM"),
+        ("create_share", json!({"itemIds": ["co-1"], "expires": "7d", "password": "1234"}), "ERR_PARAM"),
+        ("create_share", json!({"itemIds": ["co-1"], "expires": "7d"}), "ERR_PARAM"),
+        ("list_shares", json!({"qryType": 9}), "ERR_PARAM"),
+        ("list_shares", json!({"page": 0}), "ERR_PARAM"),
+        ("list_shares", json!({"pageSize": 101}), "ERR_PARAM"),
+        ("list_shares", json!({"page": -1}), "ERR_PARAM"),
+        ("revoke_shares", json!({"linkIds": []}), "ERR_PARAM"),
+        ("revoke_shares", json!({"linkIds": ["LID-1", "  "]}), "ERR_PARAM"),
+    ];
+    for (op, args, code) in cases {
+        let err = ctx.dispatch(op, &args).await.expect_err(&format!("{op} {args} 应校验失败"));
+        assert_eq!(err.code, code, "{op} {args} => {}", err.message);
+        assert!(!err.message.contains("TEST"), "错误消息不能包含提取码");
+    }
+    ctx.shutdown().await;
+}
+
+#[tokio::test]
 async fn mcp_handles_protocol_and_tools() {
     let ctx = Arc::new(AiContext::new(Some(test_dir("mcp"))));
     let init = handle_message(&ctx, r#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2024-11-05"}}"#)

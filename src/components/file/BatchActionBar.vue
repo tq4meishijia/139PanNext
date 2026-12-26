@@ -1,9 +1,11 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
-import { Copy, Download, FolderInput, Trash2, X } from '@lucide/vue';
+import { Copy, Download, FolderInput, Share2, Trash2, X } from '@lucide/vue';
 import { useFilesStore } from '../../stores/files';
+import { useShareManageStore } from '../../stores/shareManage';
 
 const files = useFilesStore();
+const share = useShareManageStore();
 const selectAllRef = ref<HTMLInputElement | null>(null);
 
 const selectedInView = computed(() =>
@@ -29,6 +31,11 @@ function onBatchDownload() {
   if (files.isShareView.value) void files.downloadShareSelected(files.selectedItems.value);
   else void files.downloadFiles(files.selectedItems.value);
 }
+
+function onBatchShare() {
+  if (!files.canWrite.value) return;
+  share.openCreate(files.selectedItems.value.map((it) => ({ id: it.id, name: it.name, isDir: it.isDir })));
+}
 </script>
 
 <template>
@@ -49,6 +56,16 @@ function onBatchDownload() {
       <span>下载</span>
     </button>
     <template v-if="files.canWrite.value">
+      <button
+        type="button"
+        class="btn btn-sm btn-ghost"
+        data-testid="batch-share-btn"
+        title="为所选文件或文件夹创建分享链接"
+        @click="onBatchShare"
+      >
+        <Share2 :size="16" :stroke-width="1.75" />
+        <span>分享</span>
+      </button>
       <button
         type="button"
         class="btn btn-sm btn-ghost"
