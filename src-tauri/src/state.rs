@@ -43,7 +43,22 @@ pub struct AppState {
 
 impl AppState {
     pub fn init(app_data_dir: PathBuf) -> Arc<Self> {
-        std::fs::create_dir_all(&app_data_dir).ok();
+        Self::init_inner(app_data_dir, false)
+    }
+
+    /// F16：附着模式下的只读/非队列客户端状态。
+    ///
+    /// 仍从同一数据目录读取设置与 DPAPI 会话，供 get_status/list_dir 等本进程能力使用；
+    /// 但不打开队列文件、不恢复任务、不接入 QueueStore，也不覆盖归一化后的 settings.json。
+    /// 唯一写者始终是持有命名管道的桌面 GUI 进程。
+    pub fn init_client_only(app_data_dir: PathBuf) -> Arc<Self> {
+        Self::init_inner(app_data_dir, true)
+    }
+
+    fn init_inner(app_data_dir: PathBuf, client_only: bool) -> Arc<Self> {
+        if !client_only {
+            std::fs::create_dir_all(&app_data_dir).ok();
+        }
         let settings_path = app_data_dir.join("settings.json");
         let credential_path = app_data_dir.join(CREDENTIAL_FILENAME);
         let (mut persisted, settings_corrupt_recovered) = load_settings_with_status(&settings_path);
@@ -52,7 +67,9 @@ impl AppState {
             persisted.default_download_dir = vd.normalized_path;
         }
         persisted.normalize();
-        let _ = save_settings(&settings_path, &persisted);
+        if !client_only {
+            let _ = save_settings(&settings_path, &persisted);
+        }
 
         let http = Arc::new(HttpClients::new());
         let mut session = SessionData {
@@ -80,10 +97,16 @@ impl AppState {
         let aria2 = Arc::new(Aria2Manager::new());
         let prevent_sleep = PreventSleepController::new(persisted.prevent_sleep);
         // F02：打开队列持久化存储（损坏/版本问题存储层自行备份并重建）。
-        let (queue_store, queue_load_report) = QueueStore::open(app_data_dir.join(QUEUE_FILE_NAME));
-        uploads.attach_queue_store(queue_store.clone());
-        uploads.restore_from_queue_store();
-        aria2.attach_queue_store(queue_store.clone());
+        let (queue_store, queue_load_report) = if client_only {
+            QueueStore::detached()
+        } else {
+            QueueStore::open(app_data_dir.join(QUEUE_FILE_NAME))
+        };
+        if !client_only {
+            uploads.attach_queue_store(queue_store.clone());
+            uploads.restore_from_queue_store();
+            aria2.attach_queue_store(queue_store.clone());
+        }
         let aria2_weak = Arc::downgrade(&aria2);
         let float_window = FloatWindowController::new(persisted.float_widget_enabled);
         // 后台预热 aria2 时通过全局弱引用注册（AppState 在 install_app 中触发 start）

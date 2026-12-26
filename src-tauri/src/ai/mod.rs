@@ -296,6 +296,8 @@ pub fn default_data_dir() -> PathBuf {
 
 pub struct AiContext {
     pub state: Arc<AppState>,
+    /// F16：true 表示本进程附着到正在运行的桌面 GUI，仅借用其任务引擎；本进程没有队列写者/aria2。
+    pub attached: bool,
 }
 
 impl AiContext {
@@ -303,62 +305,130 @@ impl AiContext {
         let state = AppState::init(data_dir.unwrap_or_else(default_data_dir));
         state.aria2.set_cloud_client(state.client());
         state.uploads.spawn_scheduler();
-        Arc::new(Self { state })
+        Arc::new(Self { state, attached: false })
+    }
+
+    /// F16：CLI/MCP 进程入口。先探测同一数据目录对应的本机 GUI 命名管道：
+    /// 在线则附着（不恢复队列、不启动上传调度、不创建 aria2）；离线则保持原有独立进程执行。
+    pub async fn open(data_dir: Option<PathBuf>) -> Arc<Self> {
+        let dir = data_dir.unwrap_or_else(default_data_dir);
+        #[cfg(windows)]
+        {
+            if crate::queue_ipc::probe(&dir).await {
+                let state = AppState::init_client_only(dir);
+                return Arc::new(Self { state, attached: true });
+            }
+        }
+        Self::new(Some(dir))
+    }
+
+    /// 结果/文档中用于明确区分执行位置：`attached`（共享 GUI 队列）或 `local`（本进程独立执行）。
+    pub fn mode(&self) -> &'static str {
+        if self.attached { "attached" } else { "local" }
     }
 
     pub async fn ensure_engine(&self) -> Result<(), String> {
-        if self.state.aria2.get_status().state == DownloadEngineState::Running
-            && self.state.aria2.rpc().await.is_ok()
-        {
-            return Ok(());
-        }
-        let ts = self.state.transfer_settings();
-        self.state.aria2.start(&ts).await.map(|_| ())
+        ensure_engine_state(&self.state).await
     }
 
     pub async fn shutdown(&self) {
+        if self.attached {
+            return;
+        }
         self.state.aria2.shutdown_clean().await;
     }
 
-    async fn download_result(&self, base: AddDownloadsResult, wait: bool, timeout_ms: u64) -> Value {
-        let tasks = |gids: &[String]| -> Vec<DownloadTask> {
-            let cache = self.state.aria2.tasks.lock();
-            gids.iter().filter_map(|g| cache.iter().find(|t| &t.gid == g).cloned()).collect()
-        };
-        let mut timed_out = false;
-        if wait && !base.gids.is_empty() {
-            let deadline = Instant::now() + Duration::from_millis(timeout_ms.clamp(1_000, 600_000));
-            loop {
-                let all_done = base.gids.iter().all(|gid| {
-                    self.state.aria2.cached_task(gid).map(|t| matches!(
-                        t.status, DownloadStatus::Complete | DownloadStatus::Error | DownloadStatus::Removed
-                    )).unwrap_or(true)
-                });
-                if all_done || Instant::now() >= deadline {
-                    timed_out = !all_done;
-                    break;
-                }
-                tokio::time::sleep(Duration::from_millis(200)).await;
-            }
-        }
-        json!({
-            "gids": base.gids,
-            "failed": base.failed,
-            "tasks": tasks(&base.gids),
-            "timedOut": timed_out,
-        })
+    pub async fn dispatch(&self, op: &str, args: &Value) -> Result<Value, AiError> {
+        self.dispatch_with_timeout(op, args, 120_000).await
     }
 
-    pub async fn dispatch(&self, op: &str, args: &Value) -> Result<Value, AiError> {
+    /// F16：外层调用方（CLI）可以把自己的总超时预算作为 IPC 的服务端处理上限；
+    /// 客户端等待额外留出传输余量，但最终仍受调用方 `tokio::time::timeout` 约束。
+    pub async fn dispatch_with_timeout(&self, op: &str, args: &Value, timeout_ms: u64) -> Result<Value, AiError> {
         let spec = catalog().iter().find(|s| s.name == op).ok_or_else(|| {
             AiError::new("ERR_UNKNOWN_OP", format!("未知能力：{op}；运行 ops 查看全部能力"), 3)
         })?;
+        if self.attached && crate::queue_ipc::contains_credential_fields(args) {
+            // 在 schema 校验之前拒绝：无论字段是否合法，凭据都不该进入传输层。
+            return Err(AiError::new("ERR_IPC_FORBIDDEN", "队列 IPC 禁止传输凭据字段", 6));
+        }
         validate_args(spec, args)?;
+        if self.attached {
+            if !is_queue_ipc_op(op) {
+                return Err(AiError::new(
+                    "ERR_IPC_UNSUPPORTED",
+                    format!("附着模式不转发 {op}：该能力不属于任务队列/传输设置；请关闭 GUI 后用独立进程模式执行"),
+                    6,
+                ));
+            }
+            return crate::queue_ipc::request(&self.state.app_data_dir, op, args.clone(), timeout_ms)
+                .await
+                .map_err(|e| AiError::new(e.code, e.message, e.exit_code));
+        }
         self.run(op, args).await.map_err(AiError::from_ipc)
     }
 
     async fn run(&self, op: &str, a: &Value) -> Result<Value, String> {
-        let st = &self.state;
+        run_local_state(&self.state, op, a).await
+    }
+}
+
+/// F16：可以经本机 IPC 转发给桌面 GUI 的能力（transfer + download 两组）。
+/// 不包含任何会话/登录/凭据操作；`list_dir` 等只读且依赖账号态的能力也留在本进程。
+pub fn is_queue_ipc_op(op: &str) -> bool {
+    matches!(
+        op,
+        "enqueue_upload" | "list_transfers" | "pause_transfer" | "resume_transfer"
+            | "cancel_transfer" | "retry_transfer" | "clear_completed_transfers"
+            | "get_transfer_settings" | "set_transfer_settings"
+            | "add_cloud_downloads" | "add_url_downloads" | "list_downloads"
+            | "pause_download" | "resume_download" | "remove_download" | "retry_download"
+            | "pause_all_downloads" | "resume_all_downloads" | "restart_aria2_engine"
+            | "get_download_engine_status" | "get_download_dir" | "validate_download_dir"
+            | "set_download_dir"
+    )
+}
+
+pub(crate) async fn ensure_engine_state(st: &Arc<AppState>) -> Result<(), String> {
+    if st.aria2.get_status().state == DownloadEngineState::Running && st.aria2.rpc().await.is_ok() {
+        return Ok(());
+    }
+    let ts = st.transfer_settings();
+    st.aria2.start(&ts).await.map(|_| ())
+}
+
+async fn download_result_state(st: &Arc<AppState>, base: AddDownloadsResult, wait: bool, timeout_ms: u64) -> Value {
+    let tasks = |gids: &[String]| -> Vec<DownloadTask> {
+        let cache = st.aria2.tasks.lock();
+        gids.iter().filter_map(|g| cache.iter().find(|t| &t.gid == g).cloned()).collect()
+    };
+    let mut timed_out = false;
+    if wait && !base.gids.is_empty() {
+        let deadline = Instant::now() + Duration::from_millis(timeout_ms.clamp(1_000, 600_000));
+        loop {
+            let all_done = base.gids.iter().all(|gid| {
+                st.aria2.cached_task(gid).map(|t| matches!(
+                    t.status, DownloadStatus::Complete | DownloadStatus::Error | DownloadStatus::Removed
+                )).unwrap_or(true)
+            });
+            if all_done || Instant::now() >= deadline {
+                timed_out = !all_done;
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(200)).await;
+        }
+    }
+    json!({
+        "gids": base.gids,
+        "failed": base.failed,
+        "tasks": tasks(&base.gids),
+        "timedOut": timed_out,
+    })
+}
+
+/// F16：脱离 `AiContext` 的直接执行内核，供本进程模式与 GUI IPC 服务共用。
+/// GUI 是唯一所有者时，服务器直接对 GUI 自己的 `AppState` 执行这里的能力。
+pub(crate) async fn run_local_state(st: &Arc<AppState>, op: &str, a: &Value) -> Result<Value, String> {
         let client = st.client();
         match op {
             // ── session / diagnostics ──
@@ -672,7 +742,7 @@ impl AiContext {
 
             // ── download ──
             "add_cloud_downloads" => {
-                self.ensure_engine().await?;
+                ensure_engine_state(st).await?;
                 let items = match obj(a, "items") {
                     Some(v) => Some(serde_json::from_value::<Vec<FileItem>>(v)
                         .map_err(|e| format!("ERR_PARAM:items 不是合法的 FileItem 数组：{e}"))?),
@@ -682,15 +752,15 @@ impl AiContext {
                 if items.as_ref().map(|x| x.is_empty()).unwrap_or(true) && remote_paths.as_ref().map(|x| x.is_empty()).unwrap_or(true) {
                     return Err("ERR_PARAM:items 与 remotePaths 至少提供一个".into());
                 }
-                ok(self.download_result(
+                ok(download_result_state(st,
                     add_cloud_items(st, items, remote_paths, opt_s(a, "dir"), None).await?,
                     b(a, "wait"),
                     u64_arg(a, "timeoutMs").unwrap_or(60_000),
                 ).await)
             }
             "add_url_downloads" => {
-                self.ensure_engine().await?;
-                ok(self.download_result(
+                ensure_engine_state(st).await?;
+                ok(download_result_state(st,
                     crate::commands::download::add_url_items(st, arr_s(a, "urls"), opt_s(a, "dir")).await?,
                     b(a, "wait"),
                     u64_arg(a, "timeoutMs").unwrap_or(60_000),
@@ -727,10 +797,9 @@ impl AiContext {
             }
             _ => Err(format!("ERR_UNKNOWN_OP:未知能力：{op}")),
         }
-    }
 }
 
-fn validate_args(spec: &OpSpec, args: &Value) -> Result<(), AiError> {
+pub(crate) fn validate_args(spec: &OpSpec, args: &Value) -> Result<(), AiError> {
     let obj = args.as_object().ok_or_else(|| AiError::new("ERR_PARAM", "参数必须是 JSON 对象", 6))?;
     for key in obj.keys() {
         if !spec.params.iter().any(|p| p.name == key.as_str()) {

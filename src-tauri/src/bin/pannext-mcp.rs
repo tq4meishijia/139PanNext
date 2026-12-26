@@ -14,7 +14,7 @@ fn main() {
             std::process::exit(e.exit_code);
         }
         Ok(Some(data_dir)) => {
-            let ctx = pannext_lib::ai::AiContext::new(Some(data_dir));
+            let ctx = tauri::async_runtime::block_on(pannext_lib::ai::AiContext::open(Some(data_dir)));
             tauri::async_runtime::block_on(pannext_lib::ai::mcp::serve_stdio(ctx));
         }
     }

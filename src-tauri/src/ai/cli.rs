@@ -253,6 +253,13 @@ pub fn envelope(ok: bool, op: &str, data: Value, error: Option<Value>, duration_
     json!({ "ok": ok, "op": op, "data": data, "error": error, "duration_ms": duration_ms })
 }
 
+/// F16：业务结果信封附带 `mode`（attached = 已转发到桌面 GUI 的唯一队列；local = 本进程独立执行）。
+pub fn envelope_with_mode(ok: bool, op: &str, data: Value, error: Option<Value>, duration_ms: u128, mode: &str) -> Value {
+    let mut v = envelope(ok, op, data, error, duration_ms);
+    v["mode"] = json!(mode);
+    v
+}
+
 fn print_json(v: &Value, compact: bool) {
     if compact {
         println!("{}", serde_json::to_string(v).unwrap_or_else(|_| "{}".into()));
@@ -315,7 +322,6 @@ pub fn run_cli(argv: &[String]) -> i32 {
             0
         }
         CliAction::Run(opts) => {
-            let ctx = AiContext::new(opts.data_dir.clone());
             // CLI 为一次性进程，默认同步等待下载完成，避免退出回收 aria2 中断任务。
             let mut args = opts.args.clone();
             if matches!(opts.op.as_str(), "add_url_downloads" | "add_cloud_downloads") {
@@ -325,22 +331,24 @@ pub fn run_cli(argv: &[String]) -> i32 {
                 }
             }
             let start = Instant::now();
-            let res = tauri::async_runtime::block_on(async {
+            let (mode, res) = tauri::async_runtime::block_on(async {
+                let ctx = AiContext::open(opts.data_dir.clone()).await;
+                let mode = ctx.mode();
                 let out = match tokio::time::timeout(
                     std::time::Duration::from_millis(opts.timeout_ms),
-                    ctx.dispatch(&opts.op, &args),
+                    ctx.dispatch_with_timeout(&opts.op, &args, opts.timeout_ms),
                 ).await {
                     Ok(r) => r,
                     Err(_) => Err(AiError::new("ERR_TIMEOUT", format!("操作 {} 超过 {}ms 未完成", opts.op, opts.timeout_ms), 12)),
                 };
                 ctx.shutdown().await;
-                out
+                (mode, out)
             });
             let ms = start.elapsed().as_millis();
             match res {
                 Ok(data) => {
                     match opts.format {
-                        OutputFormat::Json => print_json(&envelope(true, &opts.op, data, None, ms), opts.compact),
+                        OutputFormat::Json => print_json(&envelope_with_mode(true, &opts.op, data, None, ms, mode), opts.compact),
                         OutputFormat::Text => print_text(&opts.op, &data),
                     }
                     0
@@ -348,7 +356,7 @@ pub fn run_cli(argv: &[String]) -> i32 {
                 Err(e) => {
                     let code = e.exit_code;
                     match opts.format {
-                        OutputFormat::Json => print_json(&envelope(false, &opts.op, Value::Null, Some(e.to_json()), ms), opts.compact),
+                        OutputFormat::Json => print_json(&envelope_with_mode(false, &opts.op, Value::Null, Some(e.to_json()), ms, mode), opts.compact),
                         OutputFormat::Text => eprintln!("ERROR [{}] {}", e.code, e.message),
                     }
                     code

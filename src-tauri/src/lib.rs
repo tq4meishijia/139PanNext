@@ -6,6 +6,7 @@ pub mod features;
 pub mod login;
 pub mod path_utils;
 pub mod protocol;
+pub mod queue_ipc;
 pub mod settings;
 pub mod state;
 pub mod transfer;
@@ -145,6 +146,10 @@ pub fn run() {
             let state = AppState::init(app_data_dir_path(app));
             app.manage(state.clone());
             state.install_app(&app.handle());
+            // F16：桌面 GUI 是运行中任务的唯一所有者；启动仅当前用户可访问的本机 IPC 监听。
+            // 端口被同目录的另一个 GUI 占用/ACL 创建失败时返回 None，不影响桌面功能。
+            let queue_ipc_server = queue_ipc::start(state.clone());
+            app.manage(queue_ipc_server);
             // F18：按持久化偏好恢复桌面悬浮窗（默认关闭；失败自动回退偏好，不影响主窗口）。
             state.restore_float_on_startup();
 
@@ -227,6 +232,12 @@ pub fn run() {
     app.run(move |handle, event| {
         if matches!(event, RunEvent::Exit | RunEvent::ExitRequested { .. }) {
             if !cleaned.swap(true, std::sync::atomic::Ordering::SeqCst) {
+                // F16：先停止接收新的 CLI/MCP 队列请求，再关闭引擎并刷盘。
+                if let Some(server) = handle.try_state::<Option<Arc<queue_ipc::QueueIpcServer>>>() {
+                    if let Some(server) = server.as_ref() {
+                        server.shutdown();
+                    }
+                }
                 if let Some(st) = handle.try_state::<Arc<AppState>>() {
                     let _ = tauri::async_runtime::block_on(st.aria2.shutdown_clean());
                     // F21：退出时无条件复位本进程的“阻止系统空闲睡眠”，并等待专用管理线程确认。
