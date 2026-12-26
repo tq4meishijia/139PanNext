@@ -4,7 +4,6 @@ pub mod commands;
 pub mod credential;
 pub mod features;
 pub mod login;
-pub mod features;
 pub mod path_utils;
 pub mod protocol;
 pub mod settings;
