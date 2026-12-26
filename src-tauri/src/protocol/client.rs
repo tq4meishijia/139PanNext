@@ -877,7 +877,7 @@ impl CmccClient {
             // 兼容：旧版/测试桩的 batchTrash 可能只返回业务成功而无 taskId（历史语义为“已提交”）。
             return Ok(());
         }
-        // 实测 batchTrash 返回 data.taskId，随后轮询 /hcy/task/get 直到 Succeed。
+        // 实测 batchTrash 返回 data.taskId，随后轮询 {personal_host}/task/get（完整路径 /hcy/task/get）直到 Succeed。
         let task = self.recycle_wait_task(&task_id, TRASH_TASK_TIMEOUT_SECS).await?;
         if task.status != "Succeed" {
             let mut msg = format!("移入回收站失败（taskId={}，服务端状态={}）", task.task_id, task.raw_status);
@@ -920,7 +920,10 @@ impl CmccClient {
         Ok(parse_recycle_list_now(data))
     }
 
-    /// 轮询 `/hcy/task/get` 直到终态或超时。超时返回 `ERR_TIMEOUT`（不谎报成功）。
+    /// 轮询任务查询接口直到终态或超时。超时返回 `ERR_TIMEOUT`（不谎报成功）。
+    ///
+    /// `personal_host` 已包含 `/hcy` 前缀（如 `https://personal-kd-njs.yun.139.com/hcy`），
+    /// 因此这里必须用 `{personal_host}/task/get`，不能再拼 `/hcy`（否则会变成 `/hcy/hcy/task/get`）。
     pub async fn recycle_wait_task(&self, task_id: &str, timeout_secs: u64) -> Result<ParsedTask, ApiError> {
         let host = self.personal_host();
         let timeout = timeout_secs.max(1);
@@ -929,7 +932,7 @@ impl CmccClient {
         loop {
             let resp = self
                 .signed_post(
-                    &format!("{host}/hcy/task/get"),
+                    &format!("{host}/task/get"),
                     Some(json!({ "taskId": task_id })),
                     "查询回收站任务",
                     15,
@@ -998,7 +1001,7 @@ impl CmccClient {
         .await
     }
 
-    /// 永久删除回收站项目。证据等级：网页先 `file/batchDelete` 或任务动作再轮询 `/hcy/task/get`，
+    /// 永久删除回收站项目。证据等级：网页先 `file/batchDelete` 或任务动作再轮询任务查询（完整路径 `/hcy/task/get`），
     /// 精确业务字段尚未单独留证；按同族 `{fileIds:[...]}` 提交，服务端报错时如实上抛。
     pub async fn recycle_delete_forever(&self, ids: &[String]) -> Result<RecycleTaskResult, ApiError> {
         self.need_personal_new("回收站永久删除")?;

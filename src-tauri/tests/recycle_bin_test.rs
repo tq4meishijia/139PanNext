@@ -124,7 +124,7 @@ fn make_client(base_url: &str, domain: &str) -> CmccClient {
         ..SessionData::default()
     };
     let c = CmccClient::new(seed, Arc::new(HttpClients::new()));
-    c.data.write().personal_host = base_url.to_string();
+    c.data.write().personal_host = format!("{base_url}/hcy");
     *c.route_url.write() = format!("{base_url}/route");
     c
 }
@@ -138,7 +138,7 @@ async fn recycle_list_paginates_and_parses_fields_with_tolerance() {
     let seen: Arc<Mutex<Vec<Value>>> = Arc::new(Mutex::new(Vec::new()));
     let seen_h = seen.clone();
     let srv = start_mock(Arc::new(move |req: &MockReq| {
-        assert_eq!(req.path, "/recyclebin/list", "只允许实测端点，不得臆造");
+        assert_eq!(req.path, "/hcy/recyclebin/list", "只允许实测端点，不得臆造");
         let body = body_of(req);
         seen_h.lock().unwrap().push(body.clone());
         let cursor = body["pageInfo"]["pageCursor"].as_str().unwrap_or("").to_string();
@@ -247,7 +247,7 @@ async fn recycle_restore_submits_clean_ids_and_polls_until_succeed() {
     let srv = start_mock(Arc::new(move |req: &MockReq| {
         c.lock().unwrap().push((req.path.clone(), body_of(req)));
         match req.path.as_str() {
-            "/recyclebin/batchRestore" => MockResp::json(json!({"code":"0000","data":{"taskId":"task-restore-1"}})),
+            "/hcy/recyclebin/batchRestore" => MockResp::json(json!({"code":"0000","data":{"taskId":"task-restore-1"}})),
             "/hcy/task/get" => {
                 let n = p.fetch_add(1, Ordering::SeqCst);
                 let status = if n == 0 { "Running" } else { "Succeed" };
@@ -269,7 +269,7 @@ async fn recycle_restore_submits_clean_ids_and_polls_until_succeed() {
     assert_eq!(polls.load(Ordering::SeqCst), 2, "Running 后继续轮询直到 Succeed");
     let calls = calls.lock().unwrap();
     assert_eq!(calls.len(), 3, "1 次提交 + 2 次任务查询");
-    assert_eq!(calls[0].0, "/recyclebin/batchRestore");
+    assert_eq!(calls[0].0, "/hcy/recyclebin/batchRestore");
     assert_eq!(calls[0].1, json!({"fileIds":["a","b"]}), "去空白/去空串/去重保序");
     assert_eq!(calls[1], ("/hcy/task/get".to_string(), json!({"taskId":"task-restore-1"})));
     assert_eq!(calls[2].0, "/hcy/task/get");
@@ -278,7 +278,7 @@ async fn recycle_restore_submits_clean_ids_and_polls_until_succeed() {
 #[tokio::test]
 async fn recycle_restore_reports_partial_failures_in_result() {
     let srv = start_mock(Arc::new(|req: &MockReq| match req.path.as_str() {
-        "/recyclebin/batchRestore" => MockResp::json(json!({"code":"0000","data":{"taskId":"t-partial"}})),
+        "/hcy/recyclebin/batchRestore" => MockResp::json(json!({"code":"0000","data":{"taskId":"t-partial"}})),
         "/hcy/task/get" => MockResp::json(json!({"code":"0000","data":{
             "taskId":"t-partial","taskType":3,"status":"Succeed",
             "batchFileResults":[
@@ -305,7 +305,7 @@ async fn recycle_restore_failed_and_canceled_states_are_errors_with_details() {
     let mode = Arc::new(AtomicUsize::new(0));
     let m = mode.clone();
     let srv = start_mock(Arc::new(move |req: &MockReq| match req.path.as_str() {
-        "/recyclebin/batchRestore" => MockResp::json(json!({"code":"0000","data":{"taskId":"t-bad"}})),
+        "/hcy/recyclebin/batchRestore" => MockResp::json(json!({"code":"0000","data":{"taskId":"t-bad"}})),
         "/hcy/task/get" => {
             if m.load(Ordering::SeqCst) == 0 {
                 MockResp::json(json!({"code":"0000","data":{
@@ -341,8 +341,8 @@ async fn recycle_delete_forever_and_clear_use_documented_endpoints_and_wait_task
     let srv = start_mock(Arc::new(move |req: &MockReq| {
         c.lock().unwrap().push((req.path.clone(), body_of(req)));
         match req.path.as_str() {
-            "/file/batchDelete" => MockResp::json(json!({"code":"0000","data":{"taskId":"t-del"}})),
-            "/recyclebin/clear" => MockResp::json(json!({"code":"0000","data":{"taskId":"t-clr"}})),
+            "/hcy/file/batchDelete" => MockResp::json(json!({"code":"0000","data":{"taskId":"t-del"}})),
+            "/hcy/recyclebin/clear" => MockResp::json(json!({"code":"0000","data":{"taskId":"t-clr"}})),
             "/hcy/task/get" => {
                 let body = body_of(req);
                 let task = body["taskId"].as_str().unwrap_or("");
@@ -366,10 +366,10 @@ async fn recycle_delete_forever_and_clear_use_documented_endpoints_and_wait_task
 
     let calls = calls.lock().unwrap();
     assert_eq!(calls.len(), 4);
-    assert_eq!(calls[0].0, "/file/batchDelete");
+    assert_eq!(calls[0].0, "/hcy/file/batchDelete");
     assert_eq!(calls[0].1, json!({"fileIds":["x","y"]}), "永久删除按同族 fileIds 提交（字段等级：待真机复核）");
     assert_eq!(calls[1], ("/hcy/task/get".to_string(), json!({"taskId":"t-del"})));
-    assert_eq!(calls[2].0, "/recyclebin/clear");
+    assert_eq!(calls[2].0, "/hcy/recyclebin/clear");
     assert_eq!(calls[2].1, json!({}), "清空请求体为空对象，不臆造参数");
     assert_eq!(calls[3], ("/hcy/task/get".to_string(), json!({"taskId":"t-clr"})));
 }
@@ -402,7 +402,7 @@ async fn recycle_missing_status_or_data_is_protocol_error_and_running_task_times
     let mode = Arc::new(AtomicUsize::new(0));
     let m = mode.clone();
     let srv = start_mock(Arc::new(move |req: &MockReq| match req.path.as_str() {
-        "/recyclebin/batchRestore" => MockResp::json(json!({"code":"0000","data":{"taskId":"t-shape"}})),
+        "/hcy/recyclebin/batchRestore" => MockResp::json(json!({"code":"0000","data":{"taskId":"t-shape"}})),
         "/hcy/task/get" => match m.load(Ordering::SeqCst) {
             0 => MockResp::json(json!({"code":"0000","data":{"taskId":"t-shape","taskType":3}})),
             1 => MockResp::json(json!({"code":"0000","data":null})),
@@ -501,12 +501,12 @@ async fn trash_one_compat_polls_task_and_keeps_legacy_no_task_id_behavior() {
         let body = body_of(req);
         c.lock().unwrap().push((req.path.clone(), body.clone()));
         match req.path.as_str() {
-            "/file/list" => MockResp::json(json!({"code":"0000","data":{"nextPageCursor":"","items":[
+            "/hcy/file/list" => MockResp::json(json!({"code":"0000","data":{"nextPageCursor":"","items":[
                 {"fileId":"f1","name":"a.txt","type":"file","size":1}
             ]}})),
-            "/recyclebin/batchTrash" => MockResp::json(json!({"code":"0000","data":{"taskId":"t-trash"}})),
+            "/hcy/recyclebin/batchTrash" => MockResp::json(json!({"code":"0000","data":{"taskId":"t-trash"}})),
             "/hcy/task/get" => MockResp::json(json!({"code":"0000","data":{"taskId":"t-trash","taskType":1,"status":"Succeed"}})),
-            "/recyclebin/list" => MockResp::json(json!({"code":"0000","data":{"nextPageCursor":"","items":[
+            "/hcy/recyclebin/list" => MockResp::json(json!({"code":"0000","data":{"nextPageCursor":"","items":[
                 {"fileId":"f1","name":"a.txt","type":"file","size":1,"trashedAt":"2026-12-26 10:00:00","trashedReason":"移入回收站"}
             ]}})),
             _ => MockResp::json(json!({"code":"0000"})),
@@ -521,9 +521,9 @@ async fn trash_one_compat_polls_task_and_keeps_legacy_no_task_id_behavior() {
     {
         let calls = calls.lock().unwrap();
         let paths: Vec<&str> = calls.iter().map(|(p, _)| p.as_str()).collect();
-        assert!(paths.contains(&"/recyclebin/batchTrash"), "{paths:?}");
+        assert!(paths.contains(&"/hcy/recyclebin/batchTrash"), "{paths:?}");
         assert!(paths.contains(&"/hcy/task/get"), "带 taskId 的旧路径应等待任务结果：{paths:?}");
-        let trash_body = &calls.iter().find(|(p, _)| p == "/recyclebin/batchTrash").unwrap().1;
+        let trash_body = &calls.iter().find(|(p, _)| p == "/hcy/recyclebin/batchTrash").unwrap().1;
         assert_eq!(trash_body, &json!({"fileIds":["f1"]}), "batchTrash 请求结构保持不变");
     }
 
@@ -531,10 +531,10 @@ async fn trash_one_compat_polls_task_and_keeps_legacy_no_task_id_behavior() {
     let polls = Arc::new(AtomicUsize::new(0));
     let p = polls.clone();
     let srv_legacy = start_mock(Arc::new(move |req: &MockReq| match req.path.as_str() {
-        "/file/list" => MockResp::json(json!({"code":"0000","data":{"nextPageCursor":"","items":[
+        "/hcy/file/list" => MockResp::json(json!({"code":"0000","data":{"nextPageCursor":"","items":[
             {"fileId":"f9","name":"legacy.txt","type":"file","size":3}
         ]}})),
-        "/recyclebin/batchTrash" => MockResp::json(json!({"code":"0000","data":{}})),
+        "/hcy/recyclebin/batchTrash" => MockResp::json(json!({"code":"0000","data":{}})),
         "/hcy/task/get" => {
             p.fetch_add(1, Ordering::SeqCst);
             MockResp::json(json!({"code":"0000","data":{"taskId":"x","status":"Failed"}}))
@@ -548,10 +548,10 @@ async fn trash_one_compat_polls_task_and_keeps_legacy_no_task_id_behavior() {
 
     // 场景 C：batchTrash 带 taskId 且任务失败 → 不再静默成功。
     let srv_fail = start_mock(Arc::new(move |req: &MockReq| match req.path.as_str() {
-        "/file/list" => MockResp::json(json!({"code":"0000","data":{"nextPageCursor":"","items":[
+        "/hcy/file/list" => MockResp::json(json!({"code":"0000","data":{"nextPageCursor":"","items":[
             {"fileId":"f7","name":"fail.txt","type":"file","size":3}
         ]}})),
-        "/recyclebin/batchTrash" => MockResp::json(json!({"code":"0000","data":{"taskId":"t-trash-bad"}})),
+        "/hcy/recyclebin/batchTrash" => MockResp::json(json!({"code":"0000","data":{"taskId":"t-trash-bad"}})),
         "/hcy/task/get" => MockResp::json(json!({"code":"0000","data":{"taskId":"t-trash-bad","taskType":1,"status":"Failed",
             "batchFileResults":[{"fileId":"f7","success":false,"message":"删除被拒绝"}]}})),
         _ => MockResp::json(json!({"code":"0000"})),
