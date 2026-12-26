@@ -7,7 +7,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
 use pannext_lib::ai::{catalog, AiContext};
-use pannext_lib::queue_ipc::{self, WireResponse, PROTOCOL_VERSION};
+use pannext_lib::queue_ipc::{self, EndpointState, WireResponse, PROTOCOL_VERSION};
 use pannext_lib::state::AppState;
 use serde_json::{json, Value};
 use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
@@ -239,6 +239,47 @@ async fn client_timeout_never_replays_operation_in_local_process() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+#[tokio::test]
+async fn indeterminate_or_busy_endpoint_never_falls_back_to_a_second_local_queue() {
+    let dir = temp_dir("indeterminate");
+    let endpoint = queue_ipc::pipe_endpoint(&dir);
+    let listener = ServerOptions::new().first_pipe_instance(true).create(&endpoint).expect("创建挂起测试管道");
+    let hung = tokio::spawn(async move {
+        let mut listener = listener;
+        let _ = listener.connect().await;
+        // 接受连接但不回复 ping：端点存在而无法确认 GUI 是否持有队列。
+        tokio::time::sleep(Duration::from_secs(10)).await;
+        let mut buf = [0u8; 256];
+        let _ = listener.read(&mut buf).await;
+    });
+    // 先等假服务端进入 connect，确保探测面对的是“存活但不响应”的端点，而不是尚未就绪的空槽。
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    assert_eq!(queue_ipc::probe_state(&dir).await, EndpointState::Indeterminate);
+    assert!(!queue_ipc::probe(&dir).await, "探测不得把无法确认的端点报告为在线");
+
+    // 即使在线探测不确定，启动器也必须选择附着所有权；队列存储保持未打开，不能创建本地任务引擎。
+    let ctx = AiContext::open(Some(dir.clone())).await;
+    assert!(ctx.attached, "端点存在但无 ping 响应时，不得静默退回本进程独立队列");
+    assert_eq!(ctx.mode(), "attached");
+    assert!(ctx.state.queue_store.path().as_os_str().is_empty(), "不确定态不得打开本地 QueueStore");
+
+    // 真正离线（端点不存在）时才允许本地回退。
+    hung.abort();
+    let _ = tokio::time::timeout(Duration::from_secs(2), hung).await;
+    let deadline = Instant::now() + Duration::from_secs(3);
+    while queue_ipc::probe_state(&dir).await != EndpointState::Offline {
+        assert!(Instant::now() < deadline, "中止假服务后端点应消失并明确报告 Offline");
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    let local = AiContext::open(Some(dir.clone())).await;
+    assert!(!local.attached, "明确离线时才回到原有本进程模式");
+    assert_eq!(local.mode(), "local");
+    local.shutdown().await;
+    drop(local);
+    drop(ctx);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 #[test]
 fn cli_binary_reports_attached_then_local_mode() {
     let dir = temp_dir("cli");
@@ -297,7 +338,7 @@ async fn mcp_binary_reports_attached_mode_in_tool_meta() {
 #[test]
 fn catalog_still_has_exactly_49_ai_ops_and_routing_is_transfer_download_only() {
     let names: Vec<&str> = catalog().iter().map(|s| s.name).collect();
-    assert_eq!(names.len(), 49);
+    assert_eq!(names.len(), 49, "F16 is transport only; existing AI catalog must stay unchanged");
     for name in &names {
         let spec = catalog().iter().find(|s| s.name == *name).unwrap();
         if pannext_lib::ai::is_queue_ipc_op(name) {
