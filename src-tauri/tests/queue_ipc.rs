@@ -295,9 +295,9 @@ async fn mcp_binary_reports_attached_mode_in_tool_meta() {
 }
 
 #[test]
-fn catalog_still_has_exactly_46_ai_ops_and_routing_is_transfer_download_only() {
+fn catalog_still_has_exactly_49_ai_ops_and_routing_is_transfer_download_only() {
     let names: Vec<&str> = catalog().iter().map(|s| s.name).collect();
-    assert_eq!(names.len(), 46);
+    assert_eq!(names.len(), 49);
     for name in &names {
         let spec = catalog().iter().find(|s| s.name == *name).unwrap();
         if pannext_lib::ai::is_queue_ipc_op(name) {

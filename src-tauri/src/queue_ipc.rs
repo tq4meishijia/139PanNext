@@ -727,7 +727,7 @@ mod tests {
         assert!(resp.ok);
         assert_eq!(resp.data.unwrap()["mode"], "attached");
         let names: Vec<&str> = ai::catalog().iter().map(|s| s.name).collect();
-        assert_eq!(names.len(), 46, "must keep exactly 46 AI ops");
+        assert_eq!(names.len(), 49, "must keep exactly 49 AI ops");
         for name in &names {
             let expected = ai::catalog().iter().find(|s| s.name == *name).is_some_and(|s| {
                 is_queue_ipc_op(name)
