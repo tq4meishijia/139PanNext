@@ -3,6 +3,8 @@ import type {
   FileItem,
   ListDirRequest,
   ListDirResult,
+  SearchFilesQuery,
+  SearchFilesResult,
   StorageDomain,
 } from '../types/api';
 import { invokeCmd } from './client';
@@ -26,4 +28,16 @@ export const cloudApi = {
   shareDownloadUrl: (linkId: string, password: string | null | undefined, coId: string) =>
     invokeCmd<string>('share_download_url', { linkId, password: password || '', coId }),
   openLocalPath: (path: string) => invokeCmd<void>('open_local_path', { path }),
+  /**
+   * F05 全盘关键词搜索（跨目录，调用后端 `search_files`）。
+   * 只发送已实测能力：关键词 + 分页 + 客户端类型筛选（后端仅对当前页过滤）。
+   * 不发送任何时间/大小排序参数；owner 手机号由后端从凭据填充，不经过前端。
+   */
+  searchFiles: (query: SearchFilesQuery) =>
+    invokeCmd<SearchFilesResult>('search_files', {
+      keyword: query.keyword,
+      fileType: query.fileType && query.fileType !== 'all' ? query.fileType : null,
+      page: query.page ?? null,
+      pageSize: query.pageSize ?? null,
+    }),
 };

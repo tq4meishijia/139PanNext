@@ -4,6 +4,7 @@ import type {
   FileItem,
   ListDirRequest,
   Quota,
+  SearchFileItem,
   StorageDomain,
 } from '../types/api';
 import { cloudApi } from '../api/cloud';
@@ -24,9 +25,11 @@ import {
   type SortKey,
 } from '../utils/fileOps';
 import { parseShareInput, caIdFromNode } from '../utils/share';
+import { buildSearchResultLocation } from '../utils/search';
 import { useUiStore } from './ui';
 import { useAuthStore } from './auth';
 import { useSettingsStore } from './settings';
+import { useSearchStore } from './search';
 
 export const DOMAIN_LABELS: Record<StorageDomain, string> = {
   personal_new: '个人云新版',
@@ -157,6 +160,15 @@ export function useFilesStore() {
     state.historyIndex = state.history.length - 1;
   }
 
+  /** F05：目录导航发生时收起全局搜索面板（清空关键词，避免旧结果盖住新目录）。 */
+  function closeSearchPanel(): void {
+    const search = useSearchStore();
+    if (search.state.active) {
+      search.close();
+      state.searchQuery = '';
+    }
+  }
+
   async function runListDir(req: ListDirRequest): Promise<void> {
     const mySeq = ++seq;
     state.loading = true;
@@ -206,6 +218,7 @@ export function useFilesStore() {
 
   async function navigateTo(index: number): Promise<void> {
     if (index < 0 || index >= state.crumbs.length) return;
+    closeSearchPanel();
     state.crumbs = sliceCrumbsTo(state.crumbs, index);
     recordHistory();
     await refresh();
@@ -213,6 +226,7 @@ export function useFilesStore() {
 
   async function goBack(): Promise<void> {
     if (state.historyIndex <= 0) return;
+    closeSearchPanel();
     seq += 1;
     shareSeq += 1;
     closeWriteDialogs();
@@ -227,6 +241,7 @@ export function useFilesStore() {
 
   async function goForward(): Promise<void> {
     if (state.historyIndex >= state.history.length - 1) return;
+    closeSearchPanel();
     seq += 1;
     shareSeq += 1;
     closeWriteDialogs();
@@ -245,6 +260,7 @@ export function useFilesStore() {
 
   async function setDomain(domain: StorageDomain, cloudId?: string): Promise<void> {
     const prevDomain = state.domain;
+    closeSearchPanel();
     seq += 1; // 递增请求代次，令旧域在途列表响应失效
     shareSeq += 1;
     closeWriteDialogs();
@@ -297,7 +313,38 @@ export function useFilesStore() {
       await navigateShareCrumb(index);
       return;
     }
+    closeSearchPanel();
     await navigateTo(index);
+  }
+
+  /**
+   * F05：打开一条全盘搜索结果（搜索仅覆盖个人云新版 personal_new）。
+   * - 文件夹：以结果 fileId 作为 folderId 打开该目录；
+   * - 文件：定位到所在目录（parentFileId 优先，根目录回退 resolve("/")），不自动下载；
+   * - 不改动排序设置；历史栈保留原位置，用户可后退返回搜索前的目录；
+   * - 搜索面板由调用方先关闭（清空关键词），这里只负责目录导航。
+   */
+  async function openSearchResult(item: SearchFileItem): Promise<void> {
+    if (!item || !String(item.id ?? '').trim()) return;
+    const { crumbs } = buildSearchResultLocation(item);
+    seq += 1; // 令在途的旧目录响应失效，避免覆盖目标目录
+    shareSeq += 1;
+    closeWriteDialogs();
+    if (state.domain !== 'personal_new') {
+      state.domain = 'personal_new';
+      state.cloudId = '';
+      state.treeCache = {};
+      state.treeExpanded = ['root'];
+    }
+    state.error = null;
+    state.selectedIds = [];
+    state.anchorId = null;
+    state.renamingId = null;
+    state.searchQuery = '';
+    state.crumbs = crumbs;
+    recordHistory();
+    ui.setSection('files');
+    await refresh();
   }
 
   async function loadTreeChildren(key: string, path?: string, folderId?: string, force = false): Promise<void> {
@@ -352,6 +399,7 @@ export function useFilesStore() {
   }
 
   async function selectTreePath(path: string, name: string): Promise<void> {
+    closeSearchPanel();
     if (path === '/' || !path) {
       state.crumbs = makeRootCrumbs(state.domain);
     } else {
@@ -541,14 +589,14 @@ export function useFilesStore() {
     }
   }
 
-  async function showDirectLink(item: FileItem): Promise<void> {
+  async function showDirectLink(item: FileItem, domainOverride?: StorageDomain): Promise<void> {
     state.directLink = { open: true, fileName: item.name, url: '', error: '' };
     try {
       let url: string;
       if (isShareView.value) {
         url = await cloudApi.shareDownloadUrl(state.share.linkId, state.share.password, caIdFromNode(item.id));
       } else {
-        url = await cloudApi.getDownloadUrl(item, state.domain);
+        url = await cloudApi.getDownloadUrl(item, domainOverride || state.domain);
       }
       state.directLink.url = url;
     } catch (e) {
@@ -571,6 +619,7 @@ export function useFilesStore() {
   }
 
   async function openShare(inputOverride?: string, pwdOverride?: string): Promise<void> {
+    closeSearchPanel();
     const raw = inputOverride !== undefined ? inputOverride : state.share.input;
     state.share.input = raw;
     const trimmed = raw.trim();
@@ -648,6 +697,7 @@ export function useFilesStore() {
   }
 
   async function openShareDir(item: FileItem): Promise<void> {
+    closeSearchPanel();
     if (!item.isDir) return;
     state.share.crumbs = [
       ...state.share.crumbs,
@@ -657,6 +707,7 @@ export function useFilesStore() {
   }
 
   async function navigateShareCrumb(index: number): Promise<void> {
+    closeSearchPanel();
     if (index < 0 || index >= state.share.crumbs.length) return;
     state.share.crumbs = sliceCrumbsTo(state.share.crumbs, index);
     await reloadShareNode();
@@ -763,6 +814,7 @@ export function useFilesStore() {
     setDomain,
     setCloudId,
     openItem,
+    openSearchResult,
     openBreadcrumb,
     goBack,
     goForward,

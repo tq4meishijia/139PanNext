@@ -1,9 +1,11 @@
 <script setup lang="ts">
-import { computed } from 'vue';
+import { computed, onBeforeUnmount } from 'vue';
 import { Link2, RefreshCw } from '@lucide/vue';
 import { useFilesStore } from '../stores/files';
 import { useUiStore } from '../stores/ui';
 import { useAuthStore } from '../stores/auth';
+import { useSearchStore } from '../stores/search';
+import type { SearchFileItem } from '../types/api';
 import { filterItems, sortItems } from '../utils/fileOps';
 import { pickUploadFiles } from '../api/client';
 import BreadcrumbBar from '../components/file/BreadcrumbBar.vue';
@@ -12,10 +14,34 @@ import BatchActionBar from '../components/file/BatchActionBar.vue';
 import FileTable from '../components/file/FileTable.vue';
 import FileGrid from '../components/file/FileGrid.vue';
 import StatePlaceholder from '../components/common/StatePlaceholder.vue';
+import SearchResultsPanel from '../components/file/SearchResultsPanel.vue';
 
 const files = useFilesStore();
 const ui = useUiStore();
 const auth = useAuthStore();
+const search = useSearchStore();
+
+/** F05：关闭全盘搜索面板，回到原目录视图（目录筛选/排序/导航状态原样保留）。 */
+function handleCloseSearch() {
+  search.close();
+  files.state.searchQuery = '';
+}
+
+/**
+ * F05：点击搜索结果——先收起面板，再由 files store 导航：
+ * 文件夹以 fileId 打开该目录；文件定位到所在目录（不改排序，历史栈保留原位置可后退）。
+ */
+function handleOpenSearchResult(item: SearchFileItem) {
+  handleCloseSearch();
+  void files.openSearchResult(item).catch(() => {
+    ui.pushToast({ type: 'error', message: '打开目录失败，请稍后重试' });
+  });
+}
+
+// 离开文件视图（切到下载/上传等）时收起面板并丢弃在途搜索，回来不残留旧结果。
+onBeforeUnmount(() => {
+  if (search.state.active) handleCloseSearch();
+});
 
 const shareSortedItems = computed(() =>
   sortItems(filterItems(files.state.share.items, files.state.searchQuery), {
@@ -106,6 +132,12 @@ async function uploadFromEmpty() {
 
     <div class="content-area">
       <BatchActionBar v-if="selectedVisibleCount > 0 && listItems.length > 0" />
+
+      <SearchResultsPanel
+        v-if="search.state.active"
+        @open="handleOpenSearchResult"
+        @close="handleCloseSearch"
+      />
 
       <div v-if="files.state.error && files.state.items.length && !files.isShareView.value" class="refresh-err-bar">
         <span>刷新失败（已保留原列表）：{{ files.state.error.message }}</span>

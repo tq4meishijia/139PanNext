@@ -190,3 +190,53 @@ export interface TransferUpdatedPayload { task: TransferTask } // transfer://upd
 export interface NativeDropPayload { paths: string[] }          // native-drop
 // login://status 的 payload 即 LoginProgress
 // download://status 的 payload 即 DownloadEngineStatus
+
+// ================= F05 全盘关键词搜索（search_files）=================
+export type SearchTypeFilter = 'all' | 'folder' | 'file';
+
+/** 服务端 SearchFile 响应 rows[] 的稳健映射结果（后端 `SearchFileItem`）。 */
+export interface SearchFileItem {
+  id: string;
+  name: string;
+  isDir: boolean;
+  /** 服务端原始 type 字符串（目录为 "2"） */
+  type: string;
+  category: string;
+  /** 父目录 ID；可能是 "root" 而非 "/" */
+  parentFileId: string;
+  /** 展示/定位用名称路径，如 "/照片/报告.pdf" */
+  namePath: string;
+  /** ID 路径，如 "/d1/f1" */
+  idPath: string;
+  /** 字节；服务端缺省/非法时为 0 */
+  size: number;
+  /** 更新时间原文；缺省为空串 */
+  updated: string;
+}
+
+/** 后端 `search_files` 命令返回的一页结果（`SearchFilesResult`）。 */
+export interface SearchFilesResult {
+  keyword: string;
+  page: number;
+  pageSize: number;
+  startNum: number;
+  stopNum: number;
+  /** 服务端 total/count 计数（不小于已返回条目数） */
+  total: number;
+  count: number;
+  hasMore: boolean;
+  /** 服务端是否真的返回了 total/count */
+  totalExact: boolean;
+  /** 生效的类型筛选 all/folder/file */
+  typeFilter: string;
+  /** 当前页条目（类型筛选已在后端对当前页应用） */
+  items: SearchFileItem[];
+}
+
+export interface SearchFilesQuery {
+  keyword: string;
+  /** all/folder/file；all 时后端等价于不筛选 */
+  fileType?: SearchTypeFilter | null;
+  page?: number | null;
+  pageSize?: number | null;
+}

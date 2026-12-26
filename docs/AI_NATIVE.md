@@ -17,7 +17,7 @@
         └──────────────┬────────────────────────────────┬────────────────┘
                        │                                │
               ┌────────▼─────────┐              ┌───────▼────────┐
-              │ src-tauri/src/ai/ │  40 个能力    │  ai::dispatch() │
+              │ src-tauri/src/ai/ │  41 个能力    │  ai::dispatch() │
               │ catalog + 参数校验 + 错误码映射   └───────┬────────┘
               └────────┬─────────┘                      │
             ┌──────────┴───────────┐          ┌─────────┴──────────┐
@@ -31,7 +31,7 @@
 
 | 文件 | 作用 |
 |---|---|
-| `src-tauri/src/ai/mod.rs` | 能力目录（40 项）、JSON Schema、参数校验、`AiContext::dispatch`、错误码映射 |
+| `src-tauri/src/ai/mod.rs` | 能力目录（41 项）、JSON Schema、参数校验、`AiContext::dispatch`、错误码映射 |
 | `src-tauri/src/ai/cli.rs` | CLI 参数解析、帮助文本、JSON/文本输出 |
 | `src-tauri/src/ai/mcp.rs` | MCP JSON-RPC 2.0 over stdio 服务端 |
 | `src-tauri/src/bin/pannext-cli.rs` | CLI 入口 |
@@ -43,17 +43,32 @@
 
 修改文件仅 3 处：`src-tauri/Cargo.toml`（新增 2 个 bin）、`src-tauri/src/lib.rs`（`pub mod ai;`）、`src-tauri/src/commands/download.rs`（抽出 `add_url_items` 内部函数供复用，命令行为完全不变）。
 
-## 2. 能力目录（40 项）
+## 2. 能力目录（41 项）
 
 | 分组 | 能力名 | 说明 |
 |---|---|---|
 | session | `get_status` `get_quota` `refresh_session` `login_with_authorization` `import_legacy_config` `logout` | 会话与容量；与桌面 App 共享 DPAPI 凭据 |
 | diagnostics | `app_version` `get_app_paths` `get_security_info` | 版本、路径与安全信息 |
-| files | `list_dir` `create_folder` `rename_item` `move_items` `remove_items` `get_download_url` `share_list` `share_download_url` | 目录浏览、增删改移、直链与分享 |
+| files | `list_dir` `search_files` `create_folder` `rename_item` `move_items` `remove_items` `get_download_url` `share_list` `share_download_url` | 目录浏览、全盘关键词搜索、增删改移、直链与分享 |
 | transfer | `enqueue_upload` `list_transfers` `pause_transfer` `resume_transfer` `cancel_transfer` `retry_transfer` `clear_completed_transfers` `get_transfer_settings` `set_transfer_settings` | 上传队列与传输设置；`enqueue_upload` 支持 `wait=true` 同步等待 |
 | download | `add_cloud_downloads` `add_url_downloads` `list_downloads` `pause_download` `resume_download` `remove_download` `retry_download` `pause_all_downloads` `resume_all_downloads` `restart_aria2_engine` `get_download_engine_status` `get_download_dir` `validate_download_dir` `set_download_dir` | aria2 下载管理；引擎自动拉起；`add_*_downloads` 支持 `wait`/`timeoutMs`，CLI 一次性进程默认 `wait=true`（MCP 默认 `false` 可轮询） |
 
 **不在无头能力内的交互式流程**：浏览器/WebView2 登录（`login_embedded_start`、`login_external_start`、`get_login_progress`）与 `open_local_path`（打开资源管理器）需要 GUI，CLI/MCP 不暴露。无头登录请用 `import_legacy_config` 或 `login_with_authorization`。
+
+### 全盘搜索 `search_files`
+
+跨目录关键词搜索（不限当前目录），走中国移动云盘 `POST https://search-njs.yun.139.com/search/SearchFile`（`conditions.keyword` + `type:0`、`owner`、`showInfo.returnTotalCountFlag:true`、`sortInfos:[]`、`startNum`/`stopNum`）。只读，仅覆盖 `personal_new` 域的登录态。
+
+| 参数 | 类型 | 必填 | 说明 |
+|---|---|---|---|
+| `keyword` | string | 是 | 去首尾空白后 1..=100 字符；拒绝控制字符；中文与特殊字符原样发送（不转义、不剔除） |
+| `type` | string | 否 | `all`（默认）/ `folder`（仅文件夹）/ `file`（仅文件）；在「每页服务端返回的原始行」上过滤，**服务端始终按全类型查询与计数**，不传服务端类型参数 |
+| `page` | integer | 否 | 页码，1..=10000（默认 1）；换算为 `startNum=(page-1)*pageSize+1`、`stopNum=page*pageSize` |
+| `pageSize` | integer | 否 | 每页数量 1..=100（默认 50） |
+
+返回 `SearchFilesResult`：`keyword`、`page`、`pageSize`、`startNum`、`stopNum`、`total`（`totalExact=false` 时为已见条目的保守推算值）、`count`、`hasMore`、`totalExact`、`typeFilter`、`items[]`。条目字段：`id`（`fileId`）、`name`、`isDir`（`type` 字符串 `"2"` 视为文件夹）、`type`、`category`、`parentFileId`、`namePath`、`idPath`，以及可选 `size`/`updated`。
+
+边界语义：`total`/`count` 缺失、负数或与页内行数不一致时按已见条目与是否满页保守推断 `total` 与 `hasMore`；`rows` 中缺少身份字段（`fileId` 与路径均无）的条目被丢弃；空关键词、纯空白或超长/含控制字符的输入在发请求前被拒绝（`ERR_PARAM`）。接口不支持时间、大小等排序/筛选，未伪造对应参数；类型筛选可能让当前页为空而 `hasMore` 仍为真，可继续翻页或切回 `all`。错误信息不包含账号手机号或签名串。
 
 ## 3. CLI 用法
 
@@ -75,7 +90,7 @@ cd ..
 |---|---|
 | `-h, --help` / `help [能力名]` | 总帮助 / 单个能力参数说明 |
 | `-V, --version` | 版本号 |
-| `ops` | 输出 40 个能力的名称、分组、描述、只读标记与 `inputSchema` |
+| `ops` | 输出 41 个能力的名称、分组、描述、只读标记与 `inputSchema` |
 | `--data-dir <PATH>` | 覆盖数据目录（默认 `%APPDATA%\139PanNext`；环境变量 `PANNEXT_DATA_DIR` 同效，便于测试隔离） |
 | `--format json\|text` | 输出格式，默认 `json` |
 | `--compact` | JSON 单行输出 |
@@ -129,6 +144,8 @@ CLI=src-tauri/target/release/pannext-cli.exe
 "$CLI" get_quota
 MSYS_NO_PATHCONV=1 "$CLI" list_dir --path /
 "$CLI" list_dir --json '{"path":"/","domain":"personal_new"}'
+"$CLI" search_files --keyword 报告 --type all --page 1 --pageSize 50
+"$CLI" search_files --json '{"keyword":"报告","type":"folder","page":2,"pageSize":20}'
 "$CLI" get_download_url --remotePath /test/a.zip
 "$CLI" add_url_downloads --urls https://example.com/a.zip
 "$CLI" list_downloads
@@ -163,7 +180,7 @@ MSYS_NO_PATHCONV=1 "$CLI" list_dir --path /
 - 协议：MCP `2024-11-05`，JSON-RPC 2.0 / newline-delimited JSON（每行一条消息）。
 - `initialize` → `{protocolVersion, capabilities:{tools:{listChanged:false}}, serverInfo:{name:"139pannext",version}, instructions}`；`notifications/initialized` 无响应。
 - `ping` → `{}`；`resources/list` → `{"resources":[]}`；`prompts/list` → `{"prompts":[]}`。
-- `tools/list` → 40 个工具，每个包含 `name`、`description`（含分组、只读/写操作标记、参数说明）、`inputSchema`（`additionalProperties:false`）。
+- `tools/list` → 41 个工具，每个包含 `name`、`description`（含分组、只读/写操作标记、参数说明）、`inputSchema`（`additionalProperties:false`）。
 - `tools/call` → 参数 `{name, arguments}`；成功返回 `content:[{type:"text",text:"<JSON data>"}], isError:false`；业务失败返回 `isError:true` 且 `text` 为 `{"op":...,"error":{"code","message","exit_code"}}`。
 - JSON-RPC 错误仅用于协议层：`-32700` 解析错误、`-32600` 非法请求、`-32601` 未知方法、`-32602` 未知工具或 `arguments` 非对象。
 
@@ -200,7 +217,7 @@ Windows 路径为 `%USERPROFILE%\.workbuddy\skills\pannext`。Skill 内容以 `a
 # Rust 全量测试（含原有 23 项 + 新增 8 项 AI 原生测试）
 cd src-tauri && cargo test --all-targets && cd ..
 
-# 新增功能全量回归（需先构建调试二进制；覆盖 40 项能力、退出码矩阵、CLI 真实下载、MCP 协议与生命周期、Skill 一致性）
+# 新增功能全量回归（需先构建调试二进制；覆盖 41 项能力、退出码矩阵、CLI 真实下载、MCP 协议与生命周期、Skill 一致性）
 cd src-tauri && cargo build --bins && cd ..
 python scripts/test_ai_native.py --report target/ai_native_report.json
 

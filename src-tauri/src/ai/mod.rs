@@ -103,6 +103,12 @@ const OPS: &[OpSpec] = &[
         p!("password", "string", false, "提取码"),
         p!("coId", "string", true, "分享文件 coId"),
     ] },
+    OpSpec { name: "search_files", group: "files", description: "全盘关键词搜索（跨目录，不限当前目录）；返回关键词命中页、total/count、hasMore 与条目的 namePath/idPath/parentFileId/type；type 筛选只在客户端对当前页生效（服务端为全类型计数），不支持时间/大小筛选", read_only: true, params: &[
+        p!("keyword", "string", true, "关键词（去首尾空白，1..=100 字符，中文/特殊字符原样发送）"),
+        p!("type", "string", false, "客户端当前页筛选：all（默认）/folder/file"),
+        p!("page", "integer", false, "页码，从 1 开始（默认 1）"),
+        p!("pageSize", "integer", false, "每页数量 1..=100（默认 50）"),
+    ] },
 
     // ── 上传与传输设置 ─────────────────────────────────────────────────────
     OpSpec { name: "enqueue_upload", group: "transfer", description: "将本地文件加入上传队列；wait=true 可同步等待上传完成（适合非交互式编排）", read_only: false, params: &[
@@ -545,6 +551,21 @@ impl AiContext {
                     return Err("ERR_API:linkId 与 coId 不能为空".into());
                 }
                 ok(client.share_download_url(lid.trim(), opt_s(a, "password").unwrap_or_default().trim(), co_id.trim()).await.map_err(to_ipc_err)?)
+            }
+            "search_files" => {
+                let keyword = s(a, "keyword");
+                let kind = opt_s(a, "type");
+                let page = match u64_arg(a, "page") {
+                    None => None,
+                    Some(n) if (1..=crate::protocol::search::PAGE_MAX as u64).contains(&n) => Some(n as u32),
+                    Some(_) => return Err("ERR_PARAM:page 需在 1..=10000 之间".into()),
+                };
+                let page_size = match u64_arg(a, "pageSize") {
+                    None => None,
+                    Some(n) if (1..=crate::protocol::search::PAGE_SIZE_MAX as u64).contains(&n) => Some(n as u32),
+                    Some(_) => return Err("ERR_PARAM:pageSize 需在 1..=100 之间".into()),
+                };
+                ok(crate::protocol::search::search_files(&client, &keyword, kind.as_deref(), page, page_size).await.map_err(to_ipc_err)?)
             }
 
             // ── transfer ──

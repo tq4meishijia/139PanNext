@@ -9,6 +9,7 @@ import { useFilesStore } from './stores/files';
 import { useDownloadStore } from './stores/downloads';
 import { useTransferStore } from './stores/transfers';
 import { useSettingsStore } from './stores/settings';
+import { useSearchStore } from './stores/search';
 import { listenSafe, pickUploadFiles } from './api/client';
 import { floatWidgetMain } from './features/float/useFloatWidgetMain';
 
@@ -36,6 +37,7 @@ const files = useFilesStore();
 const downloads = useDownloadStore();
 const transfers = useTransferStore();
 const settings = useSettingsStore();
+const search = useSearchStore();
 
 const dragActive = ref(false);
 const mkdirBusy = ref(false);
@@ -167,10 +169,15 @@ function onGlobalKeydown(e: KeyboardEvent) {
   }
   if (key === 'Escape') {
     if (files.state.renamingId) files.state.renamingId = null;
-    else if (files.state.selectedIds.length && !anyModalOpen()) files.clearSelection();
+    else if (!anyModalOpen() && search.state.active) {
+      // F05：Esc 关闭全盘搜索面板并回到原目录视图（目录导航/排序/过滤状态不变）。
+      search.close();
+      files.state.searchQuery = '';
+    } else if (files.state.selectedIds.length && !anyModalOpen()) files.clearSelection();
     return;
   }
   if (key === 'Backspace' && !inInput && !anyModalOpen() && (currentSection.value === 'files' || currentSection.value === 'shares')) {
+    if (search.state.active) return; // 搜索面板打开时 Backspace 不触发目录返回，避免面板背后的目录被导航
     e.preventDefault();
     if (files.isShareView.value) {
       if (files.state.share.crumbs.length > 1) void files.navigateShareCrumb(files.state.share.crumbs.length - 2);
