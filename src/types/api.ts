@@ -47,6 +47,12 @@ export interface FileItem {
   thumb: string;
   path?: string | null; // 父路径/所属路径（family/group 等协议提供时非空）
   md5?: string | null;  // personal 域 digest 提供时非空
+  /** F13：云端列表返回的星标标记（只读提示，不代表本机收藏） */
+  starred?: boolean;
+  /** F13：云端星标时间（只读提示） */
+  starredAt?: string | null;
+  /** F13：云端列表返回的标签名（只读提示，不写入本机标签） */
+  userTags?: string[];
 }
 
 export interface ListDirRequest {

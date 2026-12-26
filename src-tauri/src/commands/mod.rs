@@ -1,6 +1,7 @@
 pub mod archive;
 pub mod clipboard_upload;
 pub mod download;
+pub mod favorites;
 pub mod files;
 pub mod native;
 pub mod notifications;

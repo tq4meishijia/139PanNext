@@ -32,6 +32,7 @@ import { useUiStore } from './ui';
 import { useAuthStore } from './auth';
 import { useSettingsStore } from './settings';
 import { useSearchStore } from './search';
+import { applyFavoritesFilter, setFavoritesDirPathProvider } from './favorites';
 
 export const DOMAIN_LABELS: Record<StorageDomain, string> = {
   personal_new: '个人云新版',
@@ -158,8 +159,10 @@ export function useFilesStore() {
   /** 是否有文件夹正在服务端打包（用于入口禁用与顶部“打包中”横幅） */
   const archiveActive = computed(() => state.archiveJobs.length > 0);
   const currentPath = computed(() => currentCrumb(state.crumbs).path || '/');
+  // F13：收藏条目记录收藏时所在目录；筛选仅作用于已加载的当前目录列表（本机收藏/标签）。
+  setFavoritesDirPathProvider(() => currentPath.value);
   const visibleItems = computed(() =>
-    sortItems(filterItems(state.items, state.searchQuery), { key: state.sortKey, dir: state.sortDir }),
+    sortItems(filterItems(applyFavoritesFilter(state.items), state.searchQuery), { key: state.sortKey, dir: state.sortDir }),
   );
   const displayItems = computed(() => (isShareView.value ? state.share.items : visibleItems.value));
   const selectedItems = computed(() =>

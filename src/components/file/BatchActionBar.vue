@@ -1,9 +1,13 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
-import { Copy, Download, FolderArchive, FolderInput, Trash2, X } from '@lucide/vue';
+import { Copy, Download, FolderArchive, FolderInput, Star, Tag, Trash2, X } from '@lucide/vue';
+import { useFavoritesStore } from '../../stores/favorites';
 import { useFilesStore } from '../../stores/files';
+import { useUiStore } from '../../stores/ui';
 
 const files = useFilesStore();
+const favorites = useFavoritesStore();
+const ui = useUiStore();
 const selectAllRef = ref<HTMLInputElement | null>(null);
 
 const selectedInView = computed(() =>
@@ -39,6 +43,19 @@ const batchTitle = computed(() => {
 function onBatchDownload() {
   void files.downloadFiles(files.selectedItems.value);
 }
+
+const allSelectedFav = computed(
+  () => selectedInView.value.length > 0 && selectedInView.value.every((i) => favorites.isFavorite(i.id)),
+);
+
+async function onBatchStar() {
+  const ok = await favorites.toggleStarMany(selectedInView.value);
+  if (!ok) ui.pushToast({ type: 'error', message: favorites.state.error || '收藏操作失败' });
+}
+
+function onBatchTags() {
+  favorites.openTagDialog(selectedInView.value);
+}
 </script>
 
 <template>
@@ -66,6 +83,29 @@ function onBatchDownload() {
       <Download v-else :size="16" :stroke-width="1.75" />
       <span>{{ batchLabel }}</span>
     </button>
+    <template v-if="!files.isShareView.value">
+      <button
+        type="button"
+        class="btn btn-sm btn-ghost"
+        data-testid="batch-star-btn"
+        :title="allSelectedFav ? '取消本机收藏（仅此设备，不跨设备同步）' : '加入本机收藏（仅此设备，不跨设备同步）'"
+        :aria-pressed="allSelectedFav"
+        @click="onBatchStar"
+      >
+        <Star :size="16" :stroke-width="1.75" :fill="allSelectedFav ? 'currentColor' : 'none'" />
+        <span>{{ allSelectedFav ? '取消收藏' : '收藏' }}</span>
+      </button>
+      <button
+        type="button"
+        class="btn btn-sm btn-ghost"
+        data-testid="batch-tags-btn"
+        title="给所选项目添加/移除本机标签（仅此设备，不跨设备同步）"
+        @click="onBatchTags"
+      >
+        <Tag :size="16" :stroke-width="1.75" />
+        <span>标签</span>
+      </button>
+    </template>
     <template v-if="files.canWrite.value">
       <button
         type="button"

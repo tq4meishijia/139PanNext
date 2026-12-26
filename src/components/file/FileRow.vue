@@ -1,9 +1,12 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue';
-import { Download, FolderArchive, FolderOpen, Link2, MoreHorizontal } from '@lucide/vue';
+import { Download, FolderArchive, FolderOpen, Link2, MoreHorizontal, Star } from '@lucide/vue';
 import type { FileItem } from '../../types/api';
 import { fmtSize, fmtTime, splitFileName } from '../../utils/format';
 import { validateFileName } from '../../utils/fileOps';
+import { useFavoritesStore } from '../../stores/favorites';
+import { useFilesStore } from '../../stores/files';
+import { useUiStore } from '../../stores/ui';
 import FileThumbnail from './FileThumbnail.vue';
 
 const props = defineProps<{
@@ -26,6 +29,24 @@ const emit = defineEmits<{
 }>();
 
 const nameParts = computed(() => splitFileName(props.item.name));
+const favorites = useFavoritesStore();
+const files = useFilesStore();
+const ui = useUiStore();
+const isShareView = computed(() => files.isShareView.value);
+const isFav = computed(() => favorites.isFavorite(props.item.id));
+const rowTags = computed(() => favorites.tagsOf(props.item.id));
+// 云端只读提示：仅用于提示云端自带标记，不代表本机收藏/标签，也不会被本机操作覆盖或回写。
+const cloudStarred = computed(() => props.item.starred === true);
+const cloudTags = computed(() => (props.item.userTags || []).map((t) => t.trim()).filter(Boolean));
+
+async function onToggleStar() {
+  if (isShareView.value) return;
+  const ok = await favorites.toggleStar(props.item);
+  if (!ok) {
+    ui.pushToast({ type: 'error', message: favorites.state.error || `收藏操作失败：${props.item.name}` });
+  }
+}
+
 const draft = ref('');
 const renameInputRef = ref<HTMLInputElement | null>(null);
 const renameErr = ref('');
@@ -142,6 +163,50 @@ function onCheck(e: MouseEvent) {
           <span class="name-head">{{ nameParts.head }}</span>
           <span v-if="nameParts.tail" class="name-tail">{{ nameParts.tail }}</span>
         </div>
+        <span v-if="!renaming" class="fav-chips" data-testid="row-fav-chips">
+          <button
+            v-for="tag in rowTags"
+            :key="tag.id"
+            type="button"
+            class="fav-chip"
+            :data-testid="`row-tag-chip-${tag.id}`"
+            :title="`本机标签：# ${tag.name}（仅此设备）`"
+            @click.stop="favorites.openTagDialog([item])"
+            @dblclick.stop
+          >
+            # {{ tag.name }}
+          </button>
+          <span
+            v-if="cloudStarred && !isFav"
+            class="fav-chip cloud-chip"
+            data-testid="cloud-starred-hint"
+            title="云端列表返回的 starred 字段（只读提示）：不计入本机收藏，本机取消/收藏也不会写回云端"
+          >
+            云收藏
+          </span>
+          <span
+            v-if="cloudTags.length"
+            class="fav-chip cloud-chip"
+            data-testid="cloud-tags-hint"
+            :title="`云端列表返回的 userTags 字段（只读提示，不回写）：${cloudTags.join('、')}`"
+          >
+            云标签 {{ cloudTags.length }}
+          </span>
+        </span>
+        <button
+          v-if="!isShareView && !renaming"
+          type="button"
+          class="icon-btn icon-btn-sm row-star"
+          :class="{ 'is-fav': isFav }"
+          data-testid="row-star-btn"
+          :aria-pressed="isFav"
+          :aria-label="isFav ? `取消收藏 ${item.name}` : `收藏 ${item.name}（仅本机）`"
+          :title="isFav ? '取消本机收藏（不跨设备同步）' : '本机收藏（仅此设备，不跨设备同步）'"
+          @click.stop="onToggleStar"
+          @dblclick.stop
+        >
+          <Star :size="16" :stroke-width="1.75" :fill="isFav ? 'currentColor' : 'none'" />
+        </button>
       </div>
     </td>
     <td class="col-size num" :title="item.isDir ? '文件夹' : String(item.size)">
@@ -300,7 +365,7 @@ function onCheck(e: MouseEvent) {
   font-size: var(--text-sm);
 }
 .col-actions {
-  width: 116px;
+  width: 150px;
   padding-right: var(--space-3);
   text-align: right;
   vertical-align: middle;
@@ -319,5 +384,51 @@ function onCheck(e: MouseEvent) {
 }
 .row-act {
   color: var(--ink-secondary);
+}
+.fav-chips {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+  max-width: 46%;
+  overflow: hidden;
+}
+.fav-chip {
+  display: inline-flex;
+  align-items: center;
+  height: 18px;
+  max-width: 110px;
+  padding: 0 6px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--surface-inset, var(--surface));
+  color: var(--ink-secondary);
+  font-size: 11px;
+  line-height: 1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+button.fav-chip {
+  cursor: pointer;
+}
+button.fav-chip:hover {
+  border-color: var(--accent);
+  color: var(--accent-ink);
+}
+.cloud-chip {
+  border-style: dashed;
+  color: var(--muted);
+  cursor: default;
+}
+.row-star {
+  flex-shrink: 0;
+  color: var(--muted);
+}
+.row-star:hover {
+  color: var(--warning-ink, #b45309);
+}
+.row-star.is-fav {
+  color: #e0a416;
 }
 </style>

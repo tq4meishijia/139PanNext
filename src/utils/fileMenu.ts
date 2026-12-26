@@ -1,6 +1,7 @@
 import type { FileItem } from '../types/api';
 import type { MenuItemDef } from '../stores/ui';
 import { useFilesStore } from '../stores/files';
+import { useFavoritesStore } from '../stores/favorites';
 import { useUiStore } from '../stores/ui';
 import { pickUploadFiles } from '../api/client';
 import { usePreviewStore } from '../stores/preview';
@@ -30,6 +31,22 @@ export function runItemAction(action: string, item: FileItem): void {
   }
   if (action === 'preview') {
     if (!item.isDir) usePreviewStore().open(item, files.isShareView.value ? 'share' : files.state.domain);
+    return;
+  }
+  if (action === 'toggle-favorite' || action === 'edit-tags') {
+    if (files.isShareView.value) {
+      ui.pushToast({ type: 'info', message: '分享浏览视图不支持本机收藏与标签' });
+      return;
+    }
+    const favorites = useFavoritesStore();
+    const chosen = effectiveSelection(item);
+    if (action === 'toggle-favorite') {
+      void favorites.toggleStarMany(chosen).then((ok) => {
+        if (!ok) ui.pushToast({ type: 'error', message: favorites.state.error || '收藏操作失败' });
+      });
+    } else {
+      favorites.openTagDialog(chosen);
+    }
     return;
   }
   const targets = effectiveSelection(item);
@@ -101,9 +118,12 @@ export function runItemAction(action: string, item: FileItem): void {
 
 export function buildItemMenu(item: FileItem): MenuItemDef[] {
   const files = useFilesStore();
+  const favorites = useFavoritesStore();
   const targets = effectiveSelection(item);
   const multi = targets.length > 1;
   const canWrite = files.canWrite.value;
+  const isShareView = files.isShareView.value;
+  const allFav = targets.length > 0 && targets.every((t) => favorites.isFavorite(t.id));
   const roTitle = '该写操作目前仅支持个人云新版（personal_new）';
   const hasDir = targets.some((t) => t.isDir);
   const shareDirs = files.isShareView.value && hasDir;
@@ -159,10 +179,32 @@ export function buildItemMenu(item: FileItem): MenuItemDef[] {
     });
   }
 
+  // F13：本机收藏 / 本机标签（仅保存在此设备，不跨设备同步，不写回云盘）
+  items.push({
+    id: 'toggle-favorite',
+    label: multi
+      ? allFav
+        ? `取消本机收藏（${targets.length} 项）`
+        : `加入本机收藏（${targets.length} 项）`
+      : allFav
+        ? '取消本机收藏'
+        : '加入本机收藏',
+    dividerBefore: true,
+    disabled: isShareView,
+    title: isShareView ? '分享浏览视图不支持本机收藏与标签' : '仅保存在此设备，不跨设备同步，也不写回云盘',
+    onSelect: () => runItemAction('toggle-favorite', item),
+  });
+  items.push({
+    id: 'edit-tags',
+    label: multi ? `本机标签…（已选 ${targets.length} 项）` : '本机标签…',
+    disabled: isShareView,
+    title: isShareView ? '分享浏览视图不支持本机收藏与标签' : '本机标签仅保存在此设备，不跨设备同步，也不写回云盘',
+    onSelect: () => runItemAction('edit-tags', item),
+  });
+
   if (multi) {
     items.push({
       id: 'rename',
-      dividerBefore: true,
       label: '重命名（请单选后重命名）',
       disabled: true,
       title: canWrite ? '请单选后重命名' : roTitle,

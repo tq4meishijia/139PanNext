@@ -62,6 +62,12 @@ pub fn run() {
         .plugin(tauri_plugin_clipboard_manager::init())
         .plugin(tauri_plugin_opener::init())
         .invoke_handler(tauri::generate_handler![
+            commands::favorites::favorites_get,
+            commands::favorites::favorites_set_star,
+            commands::favorites::favorites_create_tag,
+            commands::favorites::favorites_rename_tag,
+            commands::favorites::favorites_delete_tag,
+            commands::favorites::favorites_set_file_tags,
             commands::session::get_status,
             commands::session::get_quota,
             commands::session::refresh_session,
