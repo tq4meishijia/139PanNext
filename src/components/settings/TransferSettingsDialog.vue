@@ -2,6 +2,7 @@
 import { computed, reactive, ref, watch } from 'vue';
 import { CircleAlert, CircleCheck, LoaderCircle, Minus, Plus } from '@lucide/vue';
 import BaseModal from '../modals/BaseModal.vue';
+import ThumbnailCacheSettings from './ThumbnailCacheSettings.vue';
 import { useSettingsStore } from '../../stores/settings';
 import { useUiStore } from '../../stores/ui';
 import { transfersApi } from '../../api/transfers';
@@ -303,6 +304,9 @@ async function save() {
         <label class="limit-item">下载限速（KB/s，0 不限速）<input v-model="form.downloadLimitKb" type="number" min="0" class="input limit-input" /></label>
         <p v-if="ulLimitErr || dlLimitErr" class="error-text">{{ ulLimitErr || dlLimitErr }}</p>
       </section>
+
+      <!-- F22-A：缩略图磁盘缓存（占用/命中统计 + 清空），独立读写自己的统计命令 -->
+      <ThumbnailCacheSettings />
 
       <div v-if="confirmDiscard" class="discard-bar" role="alert">
         <span>有未保存的更改，确定放弃并关闭吗？</span>

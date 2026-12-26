@@ -3,10 +3,12 @@ import { computed, ref } from 'vue';
 import {
   Check,
   ChevronDown,
+  ClipboardPaste,
   Cloud,
   FolderPlus,
   LayoutGrid,
   List,
+  LoaderCircle,
   Monitor,
   Moon,
   PanelLeft,
@@ -24,6 +26,7 @@ import { useSettingsStore } from '../../stores/settings';
 import StorageDomainSelect from './StorageDomainSelect.vue';
 import AnchoredMenu from '../common/AnchoredMenu.vue';
 import { pickUploadFiles, pickUploadFolders } from '../../api/client';
+import { createClipboardScreenshotUploader } from '../../utils/clipboardUpload';
 
 const ui = useUiStore();
 const files = useFilesStore();
@@ -76,6 +79,28 @@ async function filesUpload(kind: 'file' | 'folder') {
   } catch (e) {
     ui.pushToast({ type: 'error', message: '无法打开文件选择器，请在桌面客户端中使用' });
   }
+}
+
+// F22-B：上传剪贴板截图 —— 读取系统剪贴板图片 → 编码 PNG → Rust 写入临时文件并加入现有上传队列。
+// 目标目录沿用当前目录（仅个人云新版可写时）；其它存储域明确默认上传到 "/"。
+const clipboardUploader = createClipboardScreenshotUploader({
+  onSuccess: (result) => {
+    ui.pushToast({
+      type: 'success',
+      message: `截图已加入上传队列：${result.name} → ${result.remotePath || '/'}`,
+    });
+  },
+  onError: (error) => {
+    ui.pushToast({ type: 'error', message: error.message });
+  },
+});
+const clipboardBusy = clipboardUploader.busy;
+
+async function uploadClipboardScreenshot() {
+  if (clipboardBusy.value) return;
+  const target = files.canWrite.value ? files.currentPath.value || '/' : '/';
+  await clipboardUploader.run(target);
+  uploadMenuOpen.value = false;
 }
 
 defineExpose({
@@ -179,6 +204,22 @@ defineExpose({
           @click="emitUpload('folder')"
         >
           上传文件夹
+        </button>
+        <button
+          type="button"
+          class="menu-item clipboard-item"
+          data-testid="upload-clipboard-option"
+          role="menuitem"
+          :disabled="clipboardBusy"
+          :aria-busy="clipboardBusy ? 'true' : 'false'"
+          title="读取系统剪贴板中的截图并上传到当前目录（Ctrl+V 粘贴图片需先复制图片）"
+          @click="uploadClipboardScreenshot"
+        >
+          <span class="clipboard-label">
+            <LoaderCircle v-if="clipboardBusy" :size="14" :stroke-width="1.75" class="spin" />
+            <ClipboardPaste v-else :size="14" :stroke-width="1.75" />
+            <span>{{ clipboardBusy ? '正在处理剪贴板截图…' : '上传剪贴板截图' }}</span>
+          </span>
         </button>
       </AnchoredMenu>
     </div>
@@ -424,6 +465,16 @@ defineExpose({
 }
 .menu-item:hover {
   background: var(--surface-hover);
+}
+.menu-item:disabled {
+  cursor: progress;
+  color: var(--muted);
+}
+.clipboard-label {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  white-space: nowrap;
 }
 .accent-ink {
   color: var(--accent-ink);

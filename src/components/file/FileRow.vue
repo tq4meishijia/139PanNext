@@ -4,7 +4,7 @@ import { Download, FolderOpen, Link2, MoreHorizontal } from '@lucide/vue';
 import type { FileItem } from '../../types/api';
 import { fmtSize, fmtTime, splitFileName } from '../../utils/format';
 import { validateFileName } from '../../utils/fileOps';
-import FileTypeIcon from './FileTypeIcon.vue';
+import FileThumbnail from './FileThumbnail.vue';
 
 const props = defineProps<{
   item: FileItem;
@@ -110,7 +110,8 @@ function onCheck(e: MouseEvent) {
     </td>
     <td class="col-name" :title="item.name">
       <div class="name-wrap">
-        <FileTypeIcon :name="item.name" :is-dir="item.isDir" :size="16" />
+        <!-- F22：懒加载 + 后端磁盘缓存缩略图；失败/加载中降级为现有文件类型图标 -->
+        <FileThumbnail :item="item" :size="16" variant="row" />
         <template v-if="renaming">
           <input
             ref="renameInputRef"

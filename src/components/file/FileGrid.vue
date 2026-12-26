@@ -1,11 +1,11 @@
 <script setup lang="ts">
-import { ref } from 'vue';
+
 import type { FileItem } from '../../types/api';
 import { useFilesStore } from '../../stores/files';
 import { useUiStore } from '../../stores/ui';
 import { fmtSize } from '../../utils/format';
 import { buildItemMenu } from '../../utils/fileMenu';
-import FileTypeIcon from './FileTypeIcon.vue';
+import FileThumbnail from './FileThumbnail.vue';
 
 defineProps<{
   items: FileItem[];
@@ -13,11 +13,6 @@ defineProps<{
 
 const files = useFilesStore();
 const ui = useUiStore();
-const brokenThumbs = ref<string[]>([]);
-
-function onThumbError(id: string) {
-  if (!brokenThumbs.value.includes(id)) brokenThumbs.value.push(id);
-}
 </script>
 
 <template>
@@ -49,16 +44,8 @@ function onThumbError(id: string) {
         @click.stop="files.toggleCheckbox(item.id, ($event.target as HTMLInputElement).checked)"
       />
       <div class="grid-thumb">
-        <img
-          v-if="item.thumb && !brokenThumbs.includes(item.id)"
-          :src="item.thumb"
-          :alt="item.name"
-          loading="lazy"
-          decoding="async"
-          class="thumb-img"
-          @error="onThumbError(item.id)"
-        />
-        <FileTypeIcon v-else :name="item.name" :is-dir="item.isDir" :size="40" />
+        <!-- F22：懒加载 + 后端磁盘缓存缩略图；失败/加载中降级为现有文件类型图标 -->
+        <FileThumbnail :item="item" :size="40" variant="grid" />
       </div>
       <div class="grid-name" :title="item.name">{{ item.name }}</div>
       <div class="grid-meta">{{ item.isDir ? '—' : fmtSize(item.size) }}</div>
