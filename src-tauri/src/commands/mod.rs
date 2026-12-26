@@ -12,3 +12,4 @@ pub mod session;
 pub mod thumbnails;
 pub mod share_manage;
 pub mod transfer;
+pub mod updater;

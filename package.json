@@ -9,7 +9,12 @@
     "preview": "vite preview",
     "test": "vitest run",
     "tauri": "tauri",
-    "ensure-aria2": "node scripts/ensure-aria2.mjs"
+    "ensure-aria2": "node scripts/ensure-aria2.mjs",
+    "updater:check": "node scripts/release/check-updater-release.mjs --allow-unconfigured",
+    "updater:release-check": "node scripts/release/check-updater-release.mjs --release",
+    "updater:prepare-config": "node scripts/release/prepare-updater-config.mjs",
+    "updater:manifest": "node scripts/release/generate-updater-manifest.mjs",
+    "updater:test": "node --test scripts/release/updater-release-config.test.mjs"
   },
   "dependencies": {
     "@lucide/vue": "1.96.0",

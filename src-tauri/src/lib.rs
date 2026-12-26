@@ -11,6 +11,7 @@ pub mod settings;
 pub mod state;
 pub mod transfer;
 pub mod types;
+pub mod updater;
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -62,6 +63,10 @@ pub fn run() {
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_clipboard_manager::init())
         .plugin(tauri_plugin_opener::init())
+        // Signed updater plugin: registered for its Rust command surface only;
+        // the frontend never invokes the plugin's JS APIs and no capability
+        // permission is granted to them.
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .invoke_handler(tauri::generate_handler![
             commands::favorites::favorites_get,
             commands::favorites::favorites_set_star,
@@ -69,6 +74,12 @@ pub fn run() {
             commands::favorites::favorites_rename_tag,
             commands::favorites::favorites_delete_tag,
             commands::favorites::favorites_set_file_tags,
+            commands::updater::get_update_status,
+            commands::updater::get_update_activity,
+            commands::updater::check_for_update,
+            commands::updater::download_update,
+            commands::updater::install_update,
+            commands::updater::restart_for_update,
             commands::session::get_status,
             commands::session::get_quota,
             commands::session::refresh_session,
@@ -166,6 +177,10 @@ pub fn run() {
             app.manage(thumbnail_cache.clone());
             thumbnail_cache.spawn_maintenance();
             features::clipboard_upload::spawn_maintenance(Arc::downgrade(&state));
+            // Inert until the user explicitly calls an update command. The
+            // manager snapshots the build-time config; no background polling.
+            let updater = updater::build_manager(&app.handle());
+            app.manage(updater);
 
             let show_item = MenuItemBuilder::with_id("tray-show", "显示 139PanNext").build(app)?;
             let quit_item = MenuItemBuilder::with_id("tray-quit", "退出").build(app)?;

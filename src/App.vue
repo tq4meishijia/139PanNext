@@ -13,6 +13,7 @@ import { useSettingsStore } from './stores/settings';
 import { useSearchStore } from './stores/search';
 import { usePreviewStore } from './stores/preview';
 import { useShareManageStore } from './stores/shareManage';
+import { useUpdaterStore } from './stores/updater';
 import { listenSafe, pickUploadFiles } from './api/client';
 import { floatWidgetMain } from './features/float/useFloatWidgetMain';
 
@@ -41,6 +42,7 @@ import FilePreviewViewer from './components/preview/FilePreviewViewer.vue';
 import TabBar from './features/tabs/TabBar.vue';
 import { useTabsStore } from './features/tabs/tabStore';
 import CrossWindowDragLayer from './features/crossWindow/CrossWindowDragLayer.vue';
+import UpdaterDialog from './components/modals/UpdaterDialog.vue';
 
 const ui = useUiStore();
 const auth = useAuthStore();
@@ -56,6 +58,7 @@ const tabs = useTabsStore();
 
 // F20：每个窗口启动时把当前工作区作为第一个标签；不持久化（刷新/重启回到单标签）。
 tabs.initTabs();
+const updater = useUpdaterStore();
 
 const dragActive = ref(false);
 const mkdirBusy = ref(false);
@@ -128,7 +131,8 @@ function anyModalOpen(): boolean {
       recycle.state.confirmDelete ||
       recycle.state.confirmClear ||
       share.state.create.open ||
-      share.state.revoke.open,
+      share.state.revoke.open ||
+      updater.state.dialogOpen,
   );
 }
 
@@ -301,6 +305,7 @@ onBeforeUnmount(() => {
 
     <LoginDialog />
     <TransferSettingsDialog :open="settings.state.dialogOpen" @close="settings.closeDialog()" />
+    <UpdaterDialog />
     <MkdirDialog
       :open="files.state.mkdirOpen"
       :current-path="files.currentPath.value"
