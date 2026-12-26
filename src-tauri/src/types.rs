@@ -80,6 +80,15 @@ pub struct FileItem {
     pub thumb: String,
     pub path: Option<String>,
     pub md5: Option<String>,
+    /// 云端列表只读透传：是否被服务端标记为星标（本机收藏不写回、不合并）。
+    #[serde(default)]
+    pub starred: bool,
+    /// 云端列表只读透传：服务端 starredAt（原样字符串，可能为空）。
+    #[serde(default)]
+    pub starred_at: Option<String>,
+    /// 云端列表只读透传：服务端 userTags（只展示为“云端标签”，不写入本机标签存储）。
+    #[serde(default)]
+    pub user_tags: Vec<String>,
 }
 
 impl FileItem {
@@ -94,6 +103,9 @@ impl FileItem {
             thumb: String::new(),
             path: None,
             md5: None,
+            starred: false,
+            starred_at: None,
+            user_tags: Vec::new(),
         }
     }
 }

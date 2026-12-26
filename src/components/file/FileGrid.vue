@@ -1,6 +1,8 @@
 <script setup lang="ts">
-import { ref } from 'vue';
+import { computed, ref } from 'vue';
+import { Star } from '@lucide/vue';
 import type { FileItem } from '../../types/api';
+import { useFavoritesStore } from '../../stores/favorites';
 import { useFilesStore } from '../../stores/files';
 import { useUiStore } from '../../stores/ui';
 import { fmtSize } from '../../utils/format';
@@ -13,7 +15,25 @@ defineProps<{
 
 const files = useFilesStore();
 const ui = useUiStore();
+const favorites = useFavoritesStore();
 const brokenThumbs = ref<string[]>([]);
+const isShareView = computed(() => files.isShareView.value);
+
+function favOf(id: string) {
+  return favorites.isFavorite(id);
+}
+
+function tagsOf(id: string) {
+  return favorites.tagsOf(id);
+}
+
+async function onToggleStar(item: FileItem) {
+  if (isShareView.value) return;
+  const ok = await favorites.toggleStar(item);
+  if (!ok) {
+    ui.pushToast({ type: 'error', message: favorites.state.error || `收藏操作失败：${item.name}` });
+  }
+}
 
 function onThumbError(id: string) {
   if (!brokenThumbs.value.includes(id)) brokenThumbs.value.push(id);
@@ -61,7 +81,51 @@ function onThumbError(id: string) {
         <FileTypeIcon v-else :name="item.name" :is-dir="item.isDir" :size="40" />
       </div>
       <div class="grid-name" :title="item.name">{{ item.name }}</div>
-      <div class="grid-meta">{{ item.isDir ? '—' : fmtSize(item.size) }}</div>
+      <div class="grid-meta">
+        <span>{{ item.isDir ? '—' : fmtSize(item.size) }}</span>
+        <button
+          v-if="!isShareView"
+          type="button"
+          class="icon-btn icon-btn-sm grid-star"
+          :class="{ 'is-fav': favOf(item.id) }"
+          data-testid="grid-star-btn"
+          :aria-pressed="favOf(item.id)"
+          :aria-label="favOf(item.id) ? `取消收藏 ${item.name}` : `收藏 ${item.name}（仅本机）`"
+          :title="favOf(item.id) ? '取消本机收藏（不跨设备同步）' : '本机收藏（仅此设备，不跨设备同步）'"
+          @click.stop="onToggleStar(item)"
+          @dblclick.stop
+        >
+          <Star :size="14" :stroke-width="1.75" :fill="favOf(item.id) ? 'currentColor' : 'none'" />
+        </button>
+      </div>
+      <div v-if="tagsOf(item.id).length || item.starred || (item.userTags && item.userTags.length)" class="grid-fav-chips" data-testid="grid-fav-chips">
+        <span
+          v-for="tag in tagsOf(item.id).slice(0, 2)"
+          :key="tag.id"
+          class="grid-chip"
+          :data-testid="`grid-tag-chip-${tag.id}`"
+          :title="`本机标签：# ${tag.name}（仅此设备）`"
+        >
+          # {{ tag.name }}
+        </span>
+        <span v-if="tagsOf(item.id).length > 2" class="grid-chip" :title="tagsOf(item.id).map((t) => '#' + t.name).join('、')">
+          +{{ tagsOf(item.id).length - 2 }}
+        </span>
+        <span
+          v-if="item.starred && !favOf(item.id)"
+          class="grid-chip cloud-chip"
+          title="云端列表返回的 starred 字段（只读提示）：不计入本机收藏，也不会被写回"
+        >
+          云收藏
+        </span>
+        <span
+          v-if="item.userTags && item.userTags.length"
+          class="grid-chip cloud-chip"
+          :title="`云端列表返回的 userTags 字段（只读提示，不回写）：${item.userTags.join('、')}`"
+        >
+          云标签 {{ item.userTags.length }}
+        </span>
+      </div>
     </div>
   </div>
 </template>
@@ -137,9 +201,52 @@ function onThumbError(id: string) {
   word-break: break-all;
 }
 .grid-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
   font-size: var(--text-xs);
   color: var(--muted);
   margin-top: var(--space-1);
+}
+.grid-star {
+  width: 22px;
+  height: 22px;
+  margin: -3px -4px -3px 0;
+  color: var(--muted);
+}
+.grid-star:hover {
+  color: var(--warning-ink, #b45309);
+}
+.grid-star.is-fav {
+  color: #e0a416;
+}
+.grid-fav-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+  margin-top: 4px;
+  max-height: 40px;
+  overflow: hidden;
+}
+.grid-chip {
+  display: inline-flex;
+  align-items: center;
+  height: 17px;
+  max-width: 100%;
+  padding: 0 5px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--surface-inset, var(--surface));
+  color: var(--ink-secondary);
+  font-size: 10px;
+  line-height: 1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.cloud-chip {
+  border-style: dashed;
+  color: var(--muted);
 }
 @media (max-width: 1079px) {
   .file-grid {

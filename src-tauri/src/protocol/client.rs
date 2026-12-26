@@ -22,6 +22,28 @@ pub struct HttpClients {
     pub local: reqwest::Client,
 }
 
+
+/// F13：云端列表 `userTags` 的只读解析（兼容字符串数组与对象数组 {tagName|name}）。
+/// 仅用于界面展示“云端标签”，不写入本机标签存储、不参与本机标签筛选。
+fn parse_cloud_user_tags(v: Option<&Value>) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    let Some(Value::Array(items)) = v else { return out };
+    for it in items {
+        let raw = match it {
+            Value::String(s) => s.clone(),
+            Value::Object(_) => {
+                let n = v_str(it.get("tagName"));
+                if n.is_empty() { v_str(it.get("name")) } else { n }
+            }
+            _ => String::new(),
+        };
+        let t = raw.trim();
+        if t.is_empty() { continue; }
+        if !out.iter().any(|x| x == t) { out.push(t.to_string()); }
+    }
+    out
+}
+
 /// 分享会话凭据（linkId + 提取码），仅驻留进程内存，不进入文件列表或 IPC。
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct ShareSession {
@@ -436,6 +458,14 @@ impl CmccClient {
                         thumb,
                         path: None,
                         md5: None,
+                        starred: it.get("starred").and_then(Value::as_bool).unwrap_or(false),
+                        starred_at: it
+                            .get("starredAt")
+                            .and_then(Value::as_str)
+                            .map(str::trim)
+                            .filter(|s| !s.is_empty())
+                            .map(str::to_string),
+                        user_tags: parse_cloud_user_tags(it.get("userTags")),
                     });
                 }
             }
@@ -473,6 +503,9 @@ impl CmccClient {
                         id, name: v_str(c.get("catalogName")), size: 0, is_dir: true,
                         updated: v_str(c.get("updateTime")), created: v_str(c.get("createTime")),
                         thumb: String::new(), path: Some(String::new()), md5: None,
+                        starred: false,
+                        starred_at: None,
+                        user_tags: Vec::new(),
                     });
                 }
             }
@@ -488,6 +521,9 @@ impl CmccClient {
                         id, name: v_str(c.get("contentName")), size: v_u64(c.get("contentSize")), is_dir: false,
                         updated: v_str(c.get("updateTime")), created: v_str(c.get("createTime")),
                         thumb: v_str(c.get("thumbnailURL")), path: Some(String::new()), md5,
+                        starred: false,
+                        starred_at: None,
+                        user_tags: Vec::new(),
                     });
                 }
             }
@@ -529,6 +565,9 @@ impl CmccClient {
                             thumb: if is_dir { String::new() } else { v_str(c.get("thumbnailURL")) },
                             path: Some(p.clone()),
                             md5: None,
+                            starred: false,
+                            starred_at: None,
+                            user_tags: Vec::new(),
                         });
                     }
                 }
@@ -577,6 +616,9 @@ impl CmccClient {
                             thumb: if is_dir { String::new() } else { v_str(c.get("thumbnailURL")) },
                             path: Some(if is_dir { v_str(c.get("path")) } else { p.clone() }),
                             md5: None,
+                            starred: false,
+                            starred_at: None,
+                            user_tags: Vec::new(),
                         });
                     }
                 }
@@ -606,6 +648,9 @@ impl CmccClient {
                     name: v_str(c.get("caName")), size: 0, is_dir: true,
                     created: String::new(), updated: v_str(c.get("udTime")),
                     thumb: String::new(), path: Some(node_id.to_string()), md5: None,
+                    starred: false,
+                    starred_at: None,
+                    user_tags: Vec::new(),
                 });
             }
         }
@@ -618,6 +663,9 @@ impl CmccClient {
                     name: v_str(c.get("coName")), size: v_u64(c.get("coSize")), is_dir: false,
                     created: String::new(), updated: v_str(c.get("udTime")),
                     thumb: String::new(), path: Some(node_id.to_string()), md5: None,
+                    starred: false,
+                    starred_at: None,
+                    user_tags: Vec::new(),
                 });
             }
         }

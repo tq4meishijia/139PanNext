@@ -1,13 +1,15 @@
 <script setup lang="ts">
 import { computed } from 'vue';
-import { Link2, RefreshCw } from '@lucide/vue';
+import { Link2, RefreshCw, Star } from '@lucide/vue';
 import { useFilesStore } from '../stores/files';
+import { useFavoritesStore } from '../stores/favorites';
 import { useUiStore } from '../stores/ui';
 import { useAuthStore } from '../stores/auth';
 import { filterItems, sortItems } from '../utils/fileOps';
 import { pickUploadFiles } from '../api/client';
 import BreadcrumbBar from '../components/file/BreadcrumbBar.vue';
 import ShareLinkBar from '../components/file/ShareLinkBar.vue';
+import FavoritesFilterBar from '../components/file/FavoritesFilterBar.vue';
 import BatchActionBar from '../components/file/BatchActionBar.vue';
 import FileTable from '../components/file/FileTable.vue';
 import FileGrid from '../components/file/FileGrid.vue';
@@ -57,6 +59,18 @@ const showSearchEmpty = computed(
 
 const showShareList = computed(() => listItems.value.length > 0 || listLoading.value);
 
+const favorites = useFavoritesStore();
+const favoritesFilterActive = computed(() => !files.isShareView.value && favorites.filterActive.value);
+const showFavoritesEmpty = computed(
+  () =>
+    favoritesFilterActive.value &&
+    !listLoading.value &&
+    listItems.value.length === 0 &&
+    files.state.items.length > 0 &&
+    !files.state.error &&
+    files.state.searchQuery.trim().length === 0,
+);
+
 function focusShareInput() {
   const el = document.querySelector<HTMLInputElement>('[data-testid="share-link-input"]');
   el?.focus();
@@ -88,7 +102,10 @@ async function uploadFromEmpty() {
   <div class="files-view">
     <div class="workbar">
       <BreadcrumbBar />
-      <span v-if="files.state.searchQuery.trim()" class="filter-count">筛选出 {{ listItems.length }} 项</span>
+      <span v-if="files.state.searchQuery.trim() || favoritesFilterActive" class="filter-count" data-testid="filter-count">
+        筛选出 {{ listItems.length }} 项
+        <template v-if="favoritesFilterActive">（本机筛选，仅当前已加载的 {{ files.state.items.length }} 项）</template>
+      </span>
       <button
         type="button"
         class="icon-btn"
@@ -103,6 +120,7 @@ async function uploadFromEmpty() {
     </div>
 
     <ShareLinkBar v-if="files.isShareView.value" />
+    <FavoritesFilterBar v-if="!files.isShareView.value" />
 
     <div class="content-area">
       <BatchActionBar v-if="selectedVisibleCount > 0 && listItems.length > 0" />
@@ -164,6 +182,16 @@ async function uploadFromEmpty() {
           @secondary="files.openMkdir()"
         />
         <StatePlaceholder v-else-if="showSearchEmpty" kind="search-empty" :keyword="files.state.searchQuery" :total-count="files.state.items.length" primary-text="清空搜索" @primary="files.state.searchQuery = ''" />
+        <div v-else-if="showFavoritesEmpty" class="clean-empty fav-empty" data-testid="favorites-empty">
+          <Star :size="32" :stroke-width="1.75" class="clean-icon" />
+          <div class="clean-title">当前已加载的 {{ files.state.items.length }} 项里，没有符合本机收藏 / 标签筛选的项目</div>
+          <div class="muted-text">
+            本机收藏与标签只保存在此设备，不跨设备同步；筛选只作用于当前已加载的目录列表，不会向云端做全量检索。
+          </div>
+          <button type="button" class="btn btn-secondary btn-sm" data-testid="favorites-empty-clear" @click="favorites.clearFilter()">
+            清除本机筛选
+          </button>
+        </div>
         <FileTable v-else-if="ui.state.viewMode === 'list' || listLoading" :items="listItems" :loading="listLoading" />
         <FileGrid v-else :items="listItems" />
       </template>
@@ -230,5 +258,16 @@ async function uploadFromEmpty() {
   font-size: var(--text-lg);
   font-weight: 500;
   color: var(--ink);
+}
+.fav-empty {
+  flex: 1;
+  text-align: center;
+}
+.fav-empty .muted-text {
+  max-width: 460px;
+  line-height: 1.6;
+}
+.fav-empty .btn {
+  margin-top: var(--space-2);
 }
 </style>
