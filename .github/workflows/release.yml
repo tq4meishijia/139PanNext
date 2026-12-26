@@ -1,0 +1,198 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v[0-9]*.[0-9]*.[0-9]*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: '要重新构建并发布的已有版本 tag（例如 v0.2.1）'
+        required: true
+        type: string
+
+# 默认只读；只有发布 job 临时申请 contents: write 以创建 Release 和上传附件。
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+  RUST_BACKTRACE: '1'
+
+jobs:
+  build-and-release:
+    name: Build Windows installer and publish GitHub Release
+    runs-on: windows-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout release tag
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Validate tag and application version
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_TAG: ${{ inputs.tag }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          if [[ "$EVENT_NAME" == "workflow_dispatch" && -z "$INPUT_TAG" ]]; then
+            echo "::error::workflow_dispatch requires the 'tag' input"
+            exit 1
+          fi
+          TAG="${INPUT_TAG:-$REF_NAME}"
+          if [[ ! "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::Release tag '$TAG' must use semantic versioning, for example v0.2.1"
+            exit 1
+          fi
+          if [[ "$(git cat-file -t "refs/tags/$TAG")" != "tag" && "$(git cat-file -t "refs/tags/$TAG")" != "commit" ]]; then
+            echo "::error::Ref '$TAG' is not a Git tag"
+            exit 1
+          fi
+          if [[ "$(git rev-parse "${TAG}^{commit}")" != "$(git rev-parse HEAD)" ]]; then
+            echo "::error::Checked out commit does not match tag '$TAG'"
+            exit 1
+          fi
+          VERSION="$(node -p "require('./package.json').version")"
+          if [[ "$TAG" != "v$VERSION" ]]; then
+            echo "::error::Tag '$TAG' does not match package.json version '$VERSION'"
+            exit 1
+          fi
+          for FILE in package-lock.json src-tauri/tauri.conf.json src-tauri/Cargo.toml; do
+            if ! grep -q "$VERSION" "$FILE"; then
+              echo "::error::$FILE does not contain version $VERSION"
+              exit 1
+            fi
+          done
+          if ! awk 'BEGIN{RS="\n\n"} /name = "pannext"/ && /version = "'"$VERSION"'"/ {found=1} END{exit !found}' src-tauri/Cargo.lock; then
+            echo "::error::src-tauri/Cargo.lock does not contain pannext $VERSION"
+            exit 1
+          fi
+          echo "Release tag $TAG and application version $VERSION are consistent."
+          {
+            echo "RELEASE_TAG=$TAG"
+            echo "APP_VERSION=$VERSION"
+          } >> "$GITHUB_ENV"
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+
+      - name: Install Rust stable (MSVC)
+        shell: bash
+        run: |
+          set -euo pipefail
+          rustup toolchain install stable --profile minimal --no-self-update
+          rustup default stable
+          rustc --version
+          cargo --version
+
+      - name: Install npm dependencies
+        run: npm ci
+
+      - name: Fetch and verify pinned aria2 sidecar
+        run: npm run ensure-aria2
+
+      - name: Run frontend tests
+        run: npm test
+
+      - name: Run updater release-script tests
+        run: npm run updater:test
+
+      - name: Run Rust library tests
+        run: cargo test --lib --locked
+
+      - name: Build Tauri release and NSIS installer
+        run: npm run tauri build
+
+      - name: Stage release assets and notes
+        shell: bash
+        run: |
+          set -euo pipefail
+          INSTALLER="src-tauri/target/release/bundle/nsis/139PanNext_${APP_VERSION}_x64-setup.exe"
+          for FILE in "$INSTALLER" src-tauri/target/release/pannext-cli.exe src-tauri/target/release/pannext-mcp.exe; do
+            if [[ ! -s "$FILE" ]]; then
+              echo "::error::Missing or empty build artifact: $FILE"
+              exit 1
+            fi
+          done
+
+          rm -rf release-assets
+          mkdir -p release-assets
+          cp "$INSTALLER" release-assets/
+          cp src-tauri/target/release/pannext-cli.exe "release-assets/pannext-cli_${APP_VERSION}_x86_64-pc-windows-msvc.exe"
+          cp src-tauri/target/release/pannext-mcp.exe "release-assets/pannext-mcp_${APP_VERSION}_x86_64-pc-windows-msvc.exe"
+          (cd release-assets && sha256sum -- *.exe) > release-assets/SHA256SUMS.txt
+
+          NOTES=".github/release-notes/${RELEASE_TAG}.md"
+          if [[ -f "$NOTES" ]]; then
+            cp "$NOTES" release-notes.md
+          else
+            {
+              echo "## 139PanNext ${RELEASE_TAG}"
+              echo
+              echo "Windows x64 自动构建发布。"
+              echo
+              echo "### 变更"
+              echo
+              PREV_TAG="$(git describe --tags --abbrev=0 "${RELEASE_TAG}^{commit}^" 2>/dev/null || true)"
+              if [[ -n "$PREV_TAG" ]]; then
+                echo "相对 ${PREV_TAG}："
+                RANGE="${PREV_TAG}..${RELEASE_TAG}"
+              else
+                RANGE="${RELEASE_TAG}"
+              fi
+              echo
+              git log --no-merges --pretty=format:'- %s (%h)' "$RANGE"
+              echo
+            } > release-notes.md
+          fi
+
+          cat >> release-notes.md <<EOF
+
+          ## 发布产物
+
+          - \`139PanNext_${APP_VERSION}_x64-setup.exe\` — Windows x64 NSIS 当前用户安装包（内含主程序与 aria2c）
+          - \`pannext-cli_${APP_VERSION}_x86_64-pc-windows-msvc.exe\` — 无头 CLI
+          - \`pannext-mcp_${APP_VERSION}_x86_64-pc-windows-msvc.exe\` — MCP Server（stdio）
+          - \`SHA256SUMS.txt\` — 上述三个可执行文件的 SHA-256
+
+          > 安装包未做 Authenticode 代码签名，Windows 可能提示未知发布者。应用内自动更新仍需另行配置 Minisign 签名与 HTTPS 更新清单，详见 \`docs/release/AUTO_UPDATER.md\`。
+          EOF
+
+          echo "Staged release assets:"
+          ls -lh release-assets
+          echo "Release notes:"
+          cat release-notes.md
+
+      - name: Publish GitHub Release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          TITLE="139PanNext ${RELEASE_TAG}"
+          if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+            echo "Release $RELEASE_TAG already exists; refreshing notes and assets."
+            gh release edit "$RELEASE_TAG" --title "$TITLE" --notes-file release-notes.md
+            gh release upload "$RELEASE_TAG" release-assets/* --clobber
+          else
+            EXTRA_ARGS=()
+            if [[ "$RELEASE_TAG" == *-* ]]; then
+              EXTRA_ARGS+=(--prerelease)
+            fi
+            gh release create "$RELEASE_TAG" release-assets/* --verify-tag --title "$TITLE" --notes-file release-notes.md "${EXTRA_ARGS[@]}"
+          fi
+          gh release view "$RELEASE_TAG" --json url,name,tagName,isDraft,isPrerelease,assets --jq '{url,name,tagName,isDraft,isPrerelease,assets:[.assets[]|{name,size}]}'
