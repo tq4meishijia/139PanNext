@@ -75,6 +75,7 @@ pub fn run() {
             commands::session::logout,
             commands::session::import_legacy_config,
             commands::files::list_dir,
+            commands::search::search_files,
             commands::files::create_folder,
             commands::files::rename_item,
             commands::files::move_items,

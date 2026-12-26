@@ -21,6 +21,7 @@ import { useUiStore, type DensityMode, type ThemeMode } from '../../stores/ui';
 import { useFilesStore } from '../../stores/files';
 import { useAuthStore } from '../../stores/auth';
 import { useSettingsStore } from '../../stores/settings';
+import { useSearchStore } from '../../stores/search';
 import StorageDomainSelect from './StorageDomainSelect.vue';
 import AnchoredMenu from '../common/AnchoredMenu.vue';
 import { pickUploadFiles, pickUploadFolders } from '../../api/client';
@@ -29,6 +30,7 @@ const ui = useUiStore();
 const files = useFilesStore();
 const auth = useAuthStore();
 const settings = useSettingsStore();
+const search = useSearchStore();
 
 const searchRef = ref<HTMLInputElement | null>(null);
 const uploadBtnRef = ref<HTMLButtonElement | null>(null);
@@ -58,9 +60,22 @@ const themes: { key: ThemeMode; label: string }[] = [
   { key: 'dark', label: '深色' },
 ];
 
+/** F05：清空全局搜索（同时回到原目录视图，并清掉目录过滤词）。 */
 function clearSearch() {
+  search.close();
   files.state.searchQuery = '';
   searchRef.value?.focus();
+}
+
+/** F05：全盘搜索输入（防抖由 search store 负责，旧响应按请求序号丢弃）。 */
+function onSearchInput(e: Event) {
+  search.setQuery((e.target as HTMLInputElement).value);
+}
+
+/** F05：Enter 立即搜索（跳过防抖；输入法组合中的 Enter 不触发）。 */
+function onSearchEnter(e: KeyboardEvent) {
+  if (e.isComposing) return;
+  search.searchNow();
 }
 
 async function emitUpload(kind: 'file' | 'folder') {
@@ -111,15 +126,21 @@ defineExpose({
       <Search :size="16" :stroke-width="1.75" class="search-icon" />
       <input
         ref="searchRef"
-        v-model="files.state.searchQuery"
+        :value="search.state.query"
         class="search-input"
         data-testid="search-input"
         type="search"
-        placeholder="搜索当前目录…"
-        aria-label="搜索当前目录"
+        placeholder="搜索全盘文件…"
+        aria-label="搜索全盘文件"
+        title="搜索个人云全盘文件，Enter 立即搜索，Esc 关闭搜索"
+        autocomplete="off"
+        spellcheck="false"
+        :disabled="!auth.loggedIn"
+        @input="onSearchInput"
+        @keydown.enter.prevent="onSearchEnter"
       />
       <button
-        v-if="files.state.searchQuery"
+        v-if="search.state.query"
         type="button"
         class="icon-btn-sm search-clear"
         data-testid="search-clear-btn"
@@ -129,6 +150,12 @@ defineExpose({
       >
         <X :size="16" :stroke-width="1.75" />
       </button>
+      <span
+        v-if="search.state.loading"
+        class="search-spinner"
+        data-testid="search-input-loading"
+        aria-hidden="true"
+      ></span>
     </div>
 
     <div class="flex-spacer" />
@@ -357,6 +384,21 @@ defineExpose({
 .search-clear:hover {
   background: var(--surface-hover);
   color: var(--ink);
+}
+.search-spinner {
+  width: 14px;
+  height: 14px;
+  margin-right: 6px;
+  flex-shrink: 0;
+  border: 2px solid var(--border);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: search-spin 0.8s linear infinite;
+}
+@keyframes search-spin {
+  to {
+    transform: rotate(360deg);
+  }
 }
 .flex-spacer {
   flex: 1;
