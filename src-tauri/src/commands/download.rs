@@ -176,6 +176,7 @@ pub async fn pause_download(gid: String, state: State<'_, Arc<AppState>>) -> Res
 
 #[tauri::command(rename_all = "camelCase")]
 pub async fn resume_download(gid: String, state: State<'_, Arc<AppState>>) -> Result<(), String> {
+    state.ensure_download_account(&gid)?;
     state.aria2.resume_gid(&gid).await
 }
 
@@ -187,6 +188,7 @@ pub async fn remove_download(gid: String, delete_files: Option<bool>, state: Sta
 
 #[tauri::command(rename_all = "camelCase")]
 pub async fn retry_download(gid: String, state: State<'_, Arc<AppState>>) -> Result<String, String> {
+    state.ensure_download_account(&gid)?;
     let meta = state.aria2.meta_of(&gid).ok_or_else(|| "ERR_NOT_FOUND:未找到该下载任务的元数据，请重新添加下载".to_string())?;
     if let Some(task) = state.aria2.cached_task(&gid) {
         if !matches!(task.status, crate::types::DownloadStatus::Error
@@ -232,6 +234,18 @@ pub async fn pause_all_downloads(state: State<'_, Arc<AppState>>) -> Result<(), 
 
 #[tauri::command(rename_all = "camelCase")]
 pub async fn resume_all_downloads(state: State<'_, Arc<AppState>>) -> Result<(), String> {
+    // F07：只要存在属于其他账号的暂停/失败任务就整体拒绝，避免批量恢复时把别人的任务续起来。
+    let gids: Vec<String> = state
+        .aria2
+        .tasks
+        .lock()
+        .iter()
+        .filter(|t| t.status == crate::types::DownloadStatus::Paused)
+        .map(|t| t.gid.clone())
+        .collect();
+    for gid in gids {
+        state.ensure_download_account(&gid)?;
+    }
     state.aria2.resume_all().await
 }
 

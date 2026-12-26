@@ -117,6 +117,8 @@ pub(crate) fn build_archive_meta(
         out,
         created_at_ms: now_ms,
         archive: Some(ArchiveRef { file_ids, zip_name }),
+        // F07：打包任务同样由 add_with_meta/add_download 按当前账号补齐，这里保持空串由调用链打标。
+        account_key: String::new(),
     }
 }
 

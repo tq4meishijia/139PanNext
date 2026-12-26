@@ -1,4 +1,4 @@
-import type { AppStatus, LoginProgress, Quota } from '../types/api';
+import type { AccountSummary, AppStatus, LoginProgress, Quota } from '../types/api';
 import { invokeCmd } from './client';
 
 export const authApi = {
@@ -21,4 +21,8 @@ export const authApi = {
     invokeCmd<AppStatus>('login_with_mail_cookies', { mailCookies }),
   logout: () => invokeCmd<void>('logout'),
   importLegacyConfig: () => invokeCmd<AppStatus>('import_legacy_config'),
+
+  listAccounts: () => invokeCmd<AccountSummary[]>('list_accounts'),
+  switchAccount: (accountKey: string) => invokeCmd<AppStatus>('switch_account', { accountKey }),
+  removeAccount: (accountKey: string) => invokeCmd<AppStatus>('remove_account', { accountKey }),
 };

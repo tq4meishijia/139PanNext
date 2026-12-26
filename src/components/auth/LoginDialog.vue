@@ -7,11 +7,9 @@ import AuthImportPane from './tabs/AuthImportPane.vue';
 import PasswordLoginPane from './tabs/PasswordLoginPane.vue';
 import CookieLoginPane from './tabs/CookieLoginPane.vue';
 import { useAuthStore, type LoginTabKey } from '../../stores/auth';
-import { useFilesStore } from '../../stores/files';
 import { useUiStore } from '../../stores/ui';
 
 const auth = useAuthStore();
-const files = useFilesStore();
 const ui = useUiStore();
 
 const logoutConfirm = ref(false);
@@ -34,7 +32,6 @@ async function onAuthSubmit(authorization: string) {
   const ok = await auth.loginWithAuth(authorization);
   if (ok) {
     ui.pushToast({ type: 'success', message: '登录成功' });
-    await files.refresh();
   }
 }
 
@@ -42,7 +39,6 @@ async function onLegacyImport() {
   const ok = await auth.importLegacy();
   if (ok) {
     ui.pushToast({ type: 'success', message: '已从旧版配置导入并登录成功' });
-    await files.refresh();
   }
 }
 
@@ -50,7 +46,6 @@ async function onPwdSubmit(p: { username: string; password: string; smsCode?: st
   const ok = await auth.loginWithPwd(p.username, p.password, p.smsCode || null);
   if (ok) {
     ui.pushToast({ type: 'success', message: '登录成功' });
-    await files.refresh();
   }
 }
 
@@ -58,7 +53,6 @@ async function onCookieSubmit(cookie: string) {
   const ok = await auth.loginWithCookie(cookie);
   if (ok) {
     ui.pushToast({ type: 'success', message: '登录成功' });
-    await files.refresh();
   }
 }
 
@@ -68,8 +62,7 @@ async function confirmLogout() {
   logoutBusy.value = false;
   if (ok) {
     logoutConfirm.value = false;
-    files.resetAfterLogout();
-    ui.pushToast({ type: 'success', message: '已退出登录并清除本机凭据' });
+    ui.pushToast({ type: 'success', message: '已退出当前账号并移除其本机凭据，其他已保存账号保留' });
   } else {
     ui.pushToast({ type: 'error', message: auth.state.loginError || '退出登录失败' });
   }
@@ -93,13 +86,13 @@ async function confirmLogout() {
         </div>
         <button type="button" class="btn btn-sm btn-danger-text" data-testid="logout-btn" @click="logoutConfirm = true">
           <LogOut :size="16" :stroke-width="1.75" />
-          <span>退出登录（清除本机凭据）</span>
+          <span>退出当前账号（移除本机凭据）</span>
         </button>
       </div>
 
       <div v-if="logoutConfirm" class="logout-confirm-box" role="alert">
-        <div class="lc-title">退出登录？</div>
-        <p class="lc-text">将清除本机经 DPAPI 加密的登录凭据，正在进行的传输任务会取消。此操作不会影响云盘上的文件。</p>
+        <div class="lc-title">退出当前账号？</div>
+        <p class="lc-text">将退出当前账号并移除其在本机经 DPAPI 加密保存的凭据；其他已保存账号会保留。正在进行的传输任务会取消。此操作不会影响云盘上的文件。</p>
         <div class="lc-actions">
           <button type="button" class="btn btn-sm btn-secondary" :disabled="logoutBusy" @click="logoutConfirm = false">取消</button>
           <button type="button" class="btn btn-sm btn-danger" data-testid="logout-confirm-btn" :disabled="logoutBusy" @click="confirmLogout">

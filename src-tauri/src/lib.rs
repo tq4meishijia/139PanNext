@@ -1,3 +1,4 @@
+pub mod accounts;
 pub mod ai;
 pub mod aria2;
 pub mod commands;
@@ -94,6 +95,9 @@ pub fn run() {
             commands::session::login_with_mail_cookies,
             commands::session::logout,
             commands::session::import_legacy_config,
+            commands::session::list_accounts,
+            commands::session::switch_account,
+            commands::session::remove_account,
             commands::files::list_dir,
             commands::search::search_files,
             commands::files::create_folder,

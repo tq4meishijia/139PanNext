@@ -75,6 +75,9 @@ pub struct PersistedUpload {
     pub created_at: i64,
     #[serde(default)]
     pub updated_at: i64,
+    /// F07：创建该任务时生效的稳定本地账号 key（旧队列记录缺省为空，读取时视作当前账号）。
+    #[serde(default)]
+    pub account_key: String,
 }
 
 /// 下载任务持久化记录。
@@ -116,6 +119,9 @@ pub struct PersistedDownload {
     pub error_message: Option<String>,
     #[serde(default)]
     pub updated_at: i64,
+    /// F07：创建该任务时生效的稳定本地账号 key（旧队列记录缺省为空，读取时视作当前账号）。
+    #[serde(default)]
+    pub account_key: String,
 }
 
 fn default_download_source_kind() -> DownloadSourceKind {
@@ -148,6 +154,7 @@ impl Default for PersistedDownload {
             error_code: None,
             error_message: None,
             updated_at: 0,
+            account_key: String::new(),
         }
     }
 }

@@ -102,6 +102,7 @@ mod tests {
             error: None,
             created_at: 10,
             updated_at: 20,
+            account_key: String::new(),
         }
     }
 
@@ -202,6 +203,7 @@ mod tests {
             error_code: None,
             error_message: None,
             updated_at: 2,
+            account_key: String::new(),
         }
     }
 

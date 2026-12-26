@@ -38,6 +38,8 @@ pub struct DownloadMeta {
     pub created_at_ms: i64,
     /// 文件夹打包下载（F03）的来源信息：失败重试/链接过期时据此重新向服务端申请 ZIP 直链。
     pub archive: Option<ArchiveRef>,
+    /// F07：创建该下载任务时生效的账号 key（随持久化记录保存，用于识别任务归属）。
+    pub account_key: String,
 }
 
 /// 一次打包下载的完整选择：多个 fileId + 目标 ZIP 文件名。
@@ -138,6 +140,8 @@ pub struct Aria2Manager {
     pub metas: Mutex<HashMap<String, DownloadMeta>>,
     app: Mutex<Option<AppHandle>>,
     cloud_client: parking_lot::RwLock<Option<CmccClient>>,
+    /// F07：当前生效账号 key；新下载任务写入 DownloadMeta 并随队列持久化。
+    account_key: parking_lot::RwLock<String>,
     pub global_speed_bps: AtomicU64,
     intentional_stop: AtomicBool,
     operation_lock: tokio::sync::Mutex<()>,
@@ -170,6 +174,7 @@ impl Aria2Manager {
             metas: Mutex::new(HashMap::new()),
             app: Mutex::new(None),
             cloud_client: parking_lot::RwLock::new(None),
+            account_key: parking_lot::RwLock::new(String::new()),
             global_speed_bps: AtomicU64::new(0),
             intentional_stop: AtomicBool::new(true),
             operation_lock: tokio::sync::Mutex::new(()),
@@ -191,6 +196,11 @@ impl Aria2Manager {
 
     pub fn set_cloud_client(&self, client: CmccClient) {
         *self.cloud_client.write() = Some(client);
+    }
+
+    /// F07：记录当前生效账号 key（与 `set_cloud_client` 配对；切换只在无未完成下载时发生）。
+    pub fn set_account_key(&self, key: String) {
+        *self.account_key.write() = key;
     }
 
     pub(crate) fn app_ref(&self) -> Option<AppHandle> {
@@ -238,6 +248,7 @@ impl Aria2Manager {
                     error_code: t.error_code.clone(),
                     error_message: t.error_message.as_deref().map(redact_sensitive),
                     updated_at: now,
+                    account_key: if meta.account_key.is_empty() { self.account_key.read().clone() } else { meta.account_key.clone() },
                 })
             })
             .collect();
@@ -605,6 +616,7 @@ impl Aria2Manager {
             created_at_ms: p.created_at,
             // F03 的打包直链是瞬时资源；F02 持久化格式不保存它，重启恢复后按普通 HTTP 直链续传/重试。
             archive: None,
+            account_key: p.account_key.clone(),
         }
     }
 
@@ -685,8 +697,11 @@ impl Aria2Manager {
                 }
                 DownloadRecoveryPlan::Readd { paused } => {
                     let mut meta = Self::meta_from_persisted(&p);
+                    // F07：属于其他已保存账号的下载绝不用当前账号凭据换取新直链；一律以暂停态恢复，等待用户切回原账号。
+                    let foreign_account = !meta.account_key.is_empty() && meta.account_key != *self.account_key.read();
+                    let paused = paused || foreign_account;
                     let mut url = p.url.clone();
-                    if needs_signed_url_refresh(&p) {
+                    if !foreign_account && needs_signed_url_refresh(&p) {
                         if let Some(client) = &cloud {
                             if client.is_logged_in() {
                                 if !cloud_hosts_ready {
@@ -764,6 +779,15 @@ impl Aria2Manager {
         resume: bool,
         paused_start: bool,
     ) -> Result<String, String> {
+        // F07：调用方未显式带 account_key 时，以当前生效账号给任务打标（恢复流程会带上原记录的 key）。
+        let mut meta_owned;
+        let meta = if meta.account_key.is_empty() {
+            meta_owned = meta.clone();
+            meta_owned.account_key = self.account_key.read().clone();
+            &meta_owned
+        } else {
+            meta
+        };
         let rpc = self.rpc().await?;
         if !dir.is_empty() {
             std::fs::create_dir_all(dir).map_err(|e| format!("创建下载目录失败：{e}"))?;
@@ -816,6 +840,7 @@ impl Aria2Manager {
             out: out.to_string(),
             created_at_ms: now_ms,
             archive: None,
+            account_key: self.account_key.read().clone(),
         };
         self.add_with_meta(url, dir, out, &meta, false, false).await
     }

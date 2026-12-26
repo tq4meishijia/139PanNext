@@ -30,17 +30,8 @@ pub async fn get_quota(state: State<'_, Arc<AppState>>) -> Result<Quota, String>
 pub async fn refresh_session(state: State<'_, Arc<AppState>>) -> Result<AppStatus, String> {
     let client = state.client();
     client.refresh_session_flow().await.map_err(to_ipc_err)?;
-    // 若 refresh_token 轮换了 authorization，同步持久化到 DPAPI
-    {
-        let d = client.data.read();
-        let cred = crate::credential::StoredCredential {
-            authorization: d.authorization.clone(),
-            mail_cookies: d.mail_cookies.clone(),
-            user_domain_id: d.user_domain_id.clone(),
-            account: d.account.clone(),
-        };
-        let _ = crate::credential::save_credential_to(&state.app_data_dir, &cred);
-    }
+    // F07：若 refresh_token 轮换了 authorization，把最新密文写回当前账号自己的 DPAPI 文件。
+    let _ = state.persist_client_to_current_account(&client);
     Ok(state.status())
 }
 
@@ -212,4 +203,23 @@ pub async fn import_legacy_config(state: State<'_, Arc<AppState>>) -> Result<App
     }
     state.install_client(temp)?;
     Ok(build_app_status(&state.client()))
+}
+
+/// F07：列出本机已保存的账号（仅脱敏摘要，按当前账号优先、最近使用排序）。
+#[tauri::command(rename_all = "camelCase")]
+pub async fn list_accounts(state: State<'_, Arc<AppState>>) -> Result<Vec<crate::accounts::AccountSummary>, String> {
+    crate::accounts::list_accounts(&state.app_data_dir)
+}
+
+/// F07：切换到另一个已保存账号；存在未完成上传/下载（含已暂停/待清理）时返回 ERR_ACCOUNT_TASKS_ACTIVE。
+#[tauri::command(rename_all = "camelCase")]
+pub async fn switch_account(account_key: String, state: State<'_, Arc<AppState>>) -> Result<AppStatus, String> {
+    state.switch_account(&account_key)
+}
+
+/// F07：移除一个已保存账号（仅删除本机 DPAPI 凭据，不影响云端数据）。
+/// 移除当前账号且仍有未完成任务时返回 ERR_ACCOUNT_TASKS_ACTIVE；成功后返回新的状态（回退到其他账号或未登录）。
+#[tauri::command(rename_all = "camelCase")]
+pub async fn remove_account(account_key: String, state: State<'_, Arc<AppState>>) -> Result<AppStatus, String> {
+    state.remove_account(&account_key)
 }

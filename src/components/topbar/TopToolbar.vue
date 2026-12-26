@@ -28,6 +28,7 @@ import { useSearchStore } from '../../stores/search';
 import { useUpdaterStore } from '../../stores/updater';
 import StorageDomainSelect from './StorageDomainSelect.vue';
 import AnchoredMenu from '../common/AnchoredMenu.vue';
+import AccountMenu from './AccountMenu.vue';
 import FloatWidgetToggle from '../../features/float/FloatWidgetToggle.vue';
 import { pickUploadFiles, pickUploadFolders } from '../../api/client';
 import { createClipboardScreenshotUploader } from '../../utils/clipboardUpload';
@@ -359,17 +360,8 @@ defineExpose({
     <!-- F18：桌面悬浮窗开关（状态持久化在后端设置中） -->
     <FloatWidgetToggle />
 
-    <button
-      type="button"
-      class="account-btn"
-      :class="{ 'account-logged': auth.loggedIn.value }"
-      data-testid="login-entry-btn"
-      :title="auth.loggedIn.value ? '账户与登录设置' : '登录中国移动云盘'"
-      @click="auth.openLoginDialog()"
-    >
-      <span class="status-dot" :class="{ online: auth.loggedIn.value }" />
-      <span class="account-label">{{ auth.loggedIn.value ? auth.accountMasked.value : '登录' }}</span>
-    </button>
+    <!-- F07：多账号菜单（已保存账号列表 / 当前标记 / 切换 / 二次确认移除 / 添加账号走官方登录） -->
+    <AccountMenu />
   </header>
 </template>
 

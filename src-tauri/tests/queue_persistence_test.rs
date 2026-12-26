@@ -100,6 +100,7 @@ fn upload(id: &str, status: TransferStatus) -> PersistedUpload {
         error: None,
         created_at: 100,
         updated_at: 200,
+        account_key: String::new(),
     }
 }
 
@@ -179,6 +180,7 @@ fn store_round_trip_persists_uploads_and_downloads() {
         error_code: None,
         error_message: None,
         updated_at: 222,
+        account_key: String::new(),
     };
     let d2 = download("g2", DownloadStatus::Active, false);
 
@@ -961,6 +963,7 @@ fn download_manager_persists_metadata_redacts_errors_and_prunes_history() {
             out: "g1.bin".into(),
             created_at_ms: 1000,
             archive: None,
+            account_key: String::new(),
         },
     );
     metas.insert(
@@ -975,6 +978,7 @@ fn download_manager_persists_metadata_redacts_errors_and_prunes_history() {
             out: "movie.mkv".into(),
             created_at_ms: 2000,
             archive: None,
+            account_key: String::new(),
         },
     );
     for (gid, created) in [("c1", 3000i64), ("c2", 5000), ("e1", 4000), ("r1", 6000)] {
@@ -989,7 +993,8 @@ fn download_manager_persists_metadata_redacts_errors_and_prunes_history() {
                 dir: "C:/dl".into(),
                 out: format!("{gid}.bin"),
                 created_at_ms: created,
-            archive: None,
+                archive: None,
+                account_key: String::new(),
             },
         );
     }

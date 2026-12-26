@@ -10,7 +10,7 @@
                      │  49 个 handler / src/api/*.ts / UI       │
                      └───────────────────┬──────────────────────┘
                                          │ 共享（只读/写）
-                   %APPDATA%\139PanNext\settings.json + credential.bin (DPAPI)
+          %APPDATA%\139PanNext\settings.json + accounts\*.bin (DPAPI 多账号，旧 credential.bin 自动迁移)
                                          │
         ┌────────────────────────────────┴───────────────────────────────┐
         │  AppState → CmccClient / Aria2Manager / UploadManager           │  既有 Rust 核心
@@ -49,7 +49,7 @@
 
 | 分组 | 能力名 | 说明 |
 |---|---|---|
-| session | `get_status` `get_quota` `refresh_session` `login_with_authorization` `import_legacy_config` `logout` | 会话与容量；与桌面 App 共享 DPAPI 凭据 |
+| session | `get_status` `get_quota` `refresh_session` `login_with_authorization` `import_legacy_config` `logout` | 会话与容量；与桌面 App 共享多账号 DPAPI 凭据库，默认使用索引中的当前账号。`refresh_session` 只把轮换后的授权写回当前账号自己的密文；`login_with_authorization` 保存/切入凭据对应账号；`logout` 仅退出并移除当前账号（其他已保存账号保留）。存在未完成传输或登录进行中时拒绝切换账号（`ERR_ACCOUNT_TASKS_ACTIVE` / `ERR_ACCOUNT_LOGIN_BUSY`） |
 | diagnostics | `app_version` `get_app_paths` `get_security_info` | 版本、路径与安全信息 |
 | files | `list_dir` `search_files` `create_folder` `rename_item` `move_items` `remove_items` `get_download_url` `get_preview` `share_list` `share_download_url` | 目录浏览、全盘关键词搜索、增删改移、直链、预览与分享 |
 | recycle | `recycle_list` `recycle_restore` `recycle_delete_forever` `recycle_clear` | F01 回收站（仅 `personal_new` 域）：列表分页（`cursor`/`pageSize`，默认 100）、还原、永久删除、清空；后三者提交后轮询 `/hcy/task/get` 到终态。`failures` 如实返回批内失败明细；永久删除/清空不可恢复，且其精确请求字段仍待真机复核，服务端报错会原样返回，不假成功 |
@@ -232,6 +232,7 @@ Windows 路径为 `%USERPROFILE%\.workbuddy\skills\pannext`。Skill 内容以 `a
 5. **参数严格校验**：未知参数、类型错误、缺少必填参数均在调用云端 API 前被拒绝（`ERR_PARAM` / `ERR_USAGE`），避免 AI 拼写错误造成副作用。
 6. **回收站（F01）**：`recycle_*` 仅支持 `personal_new` 域，其它域（`personal`/`family`/`group`/`share`）返回 `ERR_UNSUPPORTED`。`recycle_restore`/`recycle_delete_forever` 必填非空 `fileIds`；`recycle_clear` 无参数，会清空整个回收站（包括尚未加载的分页）。三者同步等待服务端异步任务：任务 `Failed`/业务失败返回 `ERR_API`，等待超时返回 `ERR_TIMEOUT`（任务可能仍在服务端执行，重试前先 `recycle_list` 核对），批内部分失败保留在返回的 `failures[]` 中。所有操作只影响云端回收站，不删除本机文件；永久删除与清空不可恢复，AI 必须先向用户确认。
 7. **我的分享能力边界**：`create_share` / `revoke_shares` 为写操作；`list_shares` 为只读。`share_list` 仍用于解析外部分享链接，和 `list_shares`（我的分享）不是同一能力。第一阶段不含“他人分享转存到我的云盘”。
+8. **多账号（F07）**：账号密文在 `accounts\<account_key>.bin`（DPAPI），`accounts\index.json` 仅存脱敏索引；授权轮换只回写当前账号文件。不做按账号队列隔离：存在未完成上传（含已暂停/失败/取消待清理记录）或未完成下载（含已暂停）时拒绝切换/添加其他账号/移除当前账号，任务持久化记录带 `account_key`，异账号下载记录恢复/重试返回 `ERR_ACCOUNT_MISMATCH`。该检查只在调用所在进程内强制；CLI 新进程跟随索引当前账号，长驻 MCP 进程不会热跟随其他进程的切换。49 项能力名称不变，未新增 `--account` 参数。详见 [`MULTI_ACCOUNT.md`](MULTI_ACCOUNT.md)。
 
 ## 7. F16：CLI/MCP 跨进程附着到桌面 GUI 队列
 
@@ -280,7 +281,7 @@ cd src-tauri && cargo test --lib queue_ipc::tests && cd ..
 cd src-tauri && cargo build --bins && cd ..
 python scripts/test_ai_native.py --report target/ai_native_report.json
 
-# 前端回归（未改动前端，确保无连带影响）
+# 前端回归（含账号菜单与多账号状态重置）
 npm run test && npm run build
 
 # 协议向量对拍（未改动协议层）
