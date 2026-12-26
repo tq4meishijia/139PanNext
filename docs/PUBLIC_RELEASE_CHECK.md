@@ -35,10 +35,10 @@
 - **已有发布件**：GitHub Release `v0.2.1` 的安装包、CLI/MCP 与校验值早于本次文档变更；`tauri.conf.json` 只配置 `externalBin`，未配置随包许可证资源，安装包内是否实际附带 GPL 文本须发布后人工核验。仓库文档不能替代随发布件附带的许可证文本，也不能证明已有发布件已经合规。详见 `THIRD_PARTY_NOTICES.md` 第 1 节。
 - **第三方许可完整性**：`THIRD_PARTY_NOTICES.md` 记录直接依赖与前端生产依赖的版本和许可证元数据；完整传递依赖闭包、许可证全文、构建时/可选依赖及 `aria2c.exe` 对应源码的交付方式仍需在发布前由维护者用锁文件核对。`aria2` 是独立 GPL 组件，其义务不因本仓库的专有声明而消失。
 - **敏感信息处置边界**：本次是静态库存与模式扫描加人工复核，不是对所有历史二进制、加密文件的密码学保证。如后续得知任何提交过或公开过的凭据，应第一时间撤销/轮换，而不是只删除文件；凭据轮换与通知用户由维护者执行。
-- **安全私下报告渠道**：仓库创建时未公开，私下漏洞报告接口为 404；公开后可确认仓库 Security 设置是否已启用 private vulnerability reporting，未启用时按 `SECURITY.md` 的兜底渠道联系维护者。
+- **安全私下报告渠道**：仓库创建时未公开，私下漏洞报告接口为 404；公开后经 API 复核 `private-vulnerability-reporting.enabled=false`。本次未擅自更改安全功能开关，`SECURITY.md` 因此只把该入口写成条件可用，并给出不含漏洞细节的公开联系兜底；维护者宜手动启用该功能或提供专用安全邮箱。
 
 ## 5. 可见性设置记录
 
 - 操作前：GitHub 仓库为私有；公开前检查与文档变更已完成并先推送至远端。
-- 操作：通过已认证的 GitHub CLI 将仓库可见性设为公开。
-- 操作后：见本文末尾的最终 API 复核记录；公开后还需确认匿名访问与原始声明文件可读取。
+- 操作：2026-12-26 19:29（北京时间）通过已认证的 GitHub REST API 将仓库可见性设为公开；响应为 `visibility=public`、`private=false`、`default_branch=main`。
+- 公开后最终复核：已认证 API 与设置响应均确认仓库为公开；未携带任何认证信息的原始内容请求读取了 `LICENSE`、`THIRD_PARTY_NOTICES.md`、`CONTRIBUTING.md`、`SECURITY.md`、`docs/PUBLIC_RELEASE_CHECK.md`，均为 HTTP 200，字节数与本地文件一致（byte-for-byte SHA-256 相同），其中许可证与声明响应为 UTF-8 纯文本。未认证请求复查已清理的 `data-probe/credential.bin`、`data-probe/settings.json` 与 `evidence/` 路径均返回 404。本文档更新提交后的最终树见远端 `main` 最新提交。
