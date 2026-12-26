@@ -26,6 +26,11 @@ credential.bin
 .DS_Store
 Thumbs.db
 
+# Local cache / scratch directories (never commit)
+.npm-cache/
+.tmp/
+data-probe/
+
 # Test / evidence artifacts (kept locally, not pushed)
 tests/e2e/test-results/
 tests/e2e/playwright-report/

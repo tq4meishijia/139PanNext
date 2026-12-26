@@ -2,7 +2,7 @@
 
 中国移动云盘（139 云盘）Windows 桌面客户端重写版：**Tauri 2 + 全 Rust 协议核心 + Vue 3 现代桌面 UI**，运行时彻底去除 Python（Python 仅用于协议测试向量生成与 Playwright E2E 测试脚本）；同时提供无头 CLI 与 MCP Server，供 AI 助手编排 49 项核心能力。
 
-> 版本：`0.2.0`（内部四位记法 `0.2.0.0`）。`v0.1.0` tag 指向 `742834a`（桌面版 v0.1.0 验收基线）；`v0.2.0` 对应 AI 原生能力改造。本轮在该基线上完成了可行性评估 A/B 级的 15 项功能（回收站、队列持久化、打包下载、系统通知、全局搜索、分享管理、多账号、自动更新、应用内预览、本机收藏标签、跨进程队列、悬浮窗、多标签、防休眠、缩略图缓存与剪贴板截图上传），实现范围、验证结果与限制见[功能实现交付报告](docs/功能实现交付报告.md)。
+> 版本：`0.2.1`（内部四位记法 `0.2.1.0`）。`v0.1.0` tag 指向 `742834a`（桌面版 v0.1.0 验收基线）；`v0.2.0` tag 指向 `5f33284`（AI 原生 CLI/MCP/Skill 基线，保持不动）；当前 `v0.2.1` 在该基线上合入了可行性评估 A/B 级的 15 项功能（回收站、队列持久化、打包下载、系统通知、全局搜索、分享管理、多账号、自动更新、应用内预览、本机收藏标签、跨进程队列、悬浮窗、多标签、防休眠、缩略图缓存与剪贴板截图上传），实现范围、验证结果与限制见[功能实现交付报告](docs/功能实现交付报告.md)与 [GitHub Release](https://github.com/tq4meishijia/139PanNext/releases/tag/v0.2.1)。
 
 ## 核心特性
 
@@ -214,7 +214,22 @@ npm run tauri build
 
 产物位置：
 - Release 主程序：`src-tauri/target/release/pannext.exe`（同目录 Tauri 会自动放置 `aria2c.exe`，绿色分发需两个文件放在一起）
-- NSIS 当前用户安装包：`src-tauri/target/release/bundle/nsis/139PanNext_0.2.0_x64-setup.exe`
+- NSIS 当前用户安装包：`src-tauri/target/release/bundle/nsis/139PanNext_0.2.1_x64-setup.exe`
+
+### GitHub Release 自动发布
+
+工作流：[`.github/workflows/release.yml`](.github/workflows/release.yml)。向 `origin` 推送符合 SemVer 的版本 tag 后，在 `windows-latest` 上自动执行前端/Rust 单元测试、`npm run tauri build`，并创建或更新对应 GitHub Release，上传 NSIS 安装包、CLI/MCP 可执行文件与 `SHA256SUMS.txt`。
+
+```bash
+# 发版前先确保版本号已在 package.json / package-lock.json / Cargo.toml / Cargo.lock / tauri.conf.json 同步
+git tag -a v0.2.1 -m "139PanNext v0.2.1"
+git push origin v0.2.1
+
+# 重跑已有 tag（不移动 tag）
+gh workflow run release.yml --ref main -f tag=v0.2.1
+```
+
+工作流只使用 GitHub 自动提供的 `GITHUB_TOKEN`（默认只读，仅发布 job 临时申请 `contents: write`），不读取任何签名私钥；它产出的是未做 Authenticode 代码签名的安装包，也不会自动启用应用内更新服务。
 
 ### 本机无 Visual Studio 时的纯用户态编译环境（已验证）
 
@@ -344,7 +359,7 @@ MSYS 把独立参数 `/` 改写成 Git 目录。设置 `MSYS_NO_PATHCONV=1`，�
 
 - **开源许可证**：仓库暂无 `LICENSE` 文件与许可证声明，分发与二次开发条款待补充。
 - **独立贡献规范文件**：暂无 `CONTRIBUTING.md` 与 `CODE_OF_CONDUCT.md`，上文贡献指南为当前最低口径。
-- **CI/CD 配置**：暂无 GitHub Actions 等自动构建/测试工作流。
+- **CI/CD 配置**：Release 自动构建与发布见 [`.github/workflows/release.yml`](.github/workflows/release.yml)；尚无面向 Pull Request 的独立 CI 工作流。
 - **通用免 VS 编译脚本**：`scripts/rust-env-xwin.sh` 为开发机路径，跨机器可复用的自动探测脚本待补充。
-- **公网分发地址**：Release 安装包仅在本机与交接单中记录哈希，公网下载地址待补充。
+- **分发地址**：GitHub Releases（私有仓库，需仓库读取权限）已作为正式分发渠道；尚无独立公网静态下载站或 CDN。
 - **交互式真机登录验收**：内嵌 WebView2 登录窗的交互式真机点击登录未由真人操作（详见 [`docs/handoff.md`](docs/handoff.md)）。

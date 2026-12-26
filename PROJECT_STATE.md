@@ -1,6 +1,6 @@
 # PROJECT_STATE — 139PanNext
 
-- 当前阶段：Phase 5 交付完成（`v0.1.0` tag 于 `742834a`）+ Phase 6 AI 原生改造完成（版本 `0.2.0` / `v0.2.0` tag，见 `docs/handoff.md`）
+- 当前阶段：Phase 5 交付完成（`v0.1.0` tag 于 `742834a`）+ Phase 6 AI 原生改造完成（`v0.2.0` tag 于 `5f33284`，见 `docs/handoff.md`）+ 15 项桌面功能合入并发布为 `v0.2.1`（GitHub Release 由 Actions 构建，见 `README.md` 与 `.github/workflows/release.yml`）
 - 档位：全团（Rust 协议 + Tauri 原生 + aria2 内建 + Vue 桌面 UI + 安装分发 + 全功能验收 + AI 原生无头入口）
 - 契约口径：`docs/IPC_CONTRACT.md` §3 表格实测 **48 个唯一业务命令** + `DESIGN.md` 要求的 `app_version` = **49 个 Tauri handler**，前后端逐项对齐（0 缺失、0 多余）。
 
@@ -23,8 +23,9 @@
 ## 待决策
 - 无阻塞项。按 D08「前端第一版中途确认」已跳过（用户要求做好全功能测试后交付）。
 - AI 原生改造按兼容新增能力定为 Minor 递增 `0.2.0`（四位记法 `0.2.0.0`），已同步 `package.json`/`package-lock.json`/`Cargo.toml`/`Cargo.lock`/`tauri.conf.json` 并打 `v0.2.0` tag。
+- 15 项功能合入后因 `v0.2.0` 已指向较早基线且不移动既有 tag，下一补丁版本定为 `0.2.1`（四位记法 `0.2.1.0`），五个版本声明同步；发版由 `.github/workflows/release.yml` 在 tag 推送时自动完成。
 
 ## 下一步（≤3 条，均为可选后续）
 1. 用户实际安装 NSIS 包后，可手动体验「内嵌 WebView2 登录窗」的完整交互式登录（本轮用已验证的旧配置一键导入 + DPAPI 免登完成全功能回归，内嵌登录窗真机点击登录路径尚未由真人操作）
-2. 如需分发公网，按 GitHub 私有仓库权限与 `v0.2.0` 安装包哈希核验发布（当前安装包产物对应 `v0.1.0`，需重新构建 `0.2.0` 安装包）
-3. 补齐 `README.md`「待补充项」：许可证、CI 工作流、通用免 VS 编译脚本（详见 `README.md`）
+2. 分发渠道为 GitHub Releases（私有仓库，需仓库读取权限）：`v0.2.1` 由 Actions 从 tag 源码重建并上传安装包、CLI/MCP 与校验值；后续发版只需同步版本号并推送新 tag。
+3. 补齐 `README.md`「待补充项」：许可证、通用免 VS 编译脚本、代码签名与自动更新托管（详见 `README.md`）
