@@ -25,21 +25,38 @@ export function runItemAction(action: string, item: FileItem): void {
   }
   const targets = effectiveSelection(item);
   const filesOnly = targets.filter((t) => !t.isDir);
+  const dirs = targets.filter((t) => t.isDir);
   switch (action) {
     case 'download':
-      if (!filesOnly.length) {
-        ui.pushToast({ type: 'info', message: '文件夹请进入后选择文件下载' });
-      } else if (files.isShareView.value) {
-        void files.downloadShareSelected(filesOnly);
+      if (files.isShareView.value) {
+        // 分享链接只支持逐文件取直链，不支持文件夹打包
+        if (dirs.length) ui.pushToast({ type: 'info', message: '分享内容暂不支持打包下载，请进入文件夹后选择文件下载' });
+        if (filesOnly.length) void files.downloadShareSelected(filesOnly);
       } else if (targets.length === 1 && !item.isDir) {
+        // 单文件：保持原有“直接加入下载队列”的行为
         void files.downloadFiles(filesOnly);
+      } else if (dirs.length) {
+        // 文件夹 / 多选含文件夹：先确认保存目录，再交给服务端打包为 ZIP
+        if (files.state.domain !== 'personal_new') {
+          ui.pushToast({
+            type: 'error',
+            message: `文件夹打包下载仅支持个人云新版（personal_new），当前存储域为「${files.domainLabel.value}」`,
+          });
+        } else if (files.archiveActive.value) {
+          ui.pushToast({ type: 'info', message: '已有文件夹正在打包生成 ZIP，请等待完成或先取消当前打包' });
+        } else {
+          files.state.downloadConfirmItems = targets;
+          files.state.downloadConfirmOpen = true;
+        }
+      } else if (!filesOnly.length) {
+        ui.pushToast({ type: 'info', message: '文件夹请进入后选择文件下载' });
       } else {
         files.state.downloadConfirmItems = filesOnly;
         files.state.downloadConfirmOpen = true;
       }
       break;
     case 'download-custom':
-      files.state.downloadConfirmItems = filesOnly.length ? filesOnly : [item];
+      files.state.downloadConfirmItems = targets;
       files.state.downloadConfirmOpen = true;
       break;
     case 'direct-link':
@@ -79,7 +96,22 @@ export function buildItemMenu(item: FileItem): MenuItemDef[] {
   const multi = targets.length > 1;
   const canWrite = files.canWrite.value;
   const roTitle = '该写操作目前仅支持个人云新版（personal_new）';
-  const allDirs = targets.every((t) => t.isDir);
+  const hasDir = targets.some((t) => t.isDir);
+  const shareDirs = files.isShareView.value && hasDir;
+  const domainBlocked = hasDir && !files.isShareView.value && files.state.domain !== 'personal_new';
+  const zipBusy = hasDir && files.archiveActive.value;
+  const downloadLabel = hasDir
+    ? multi ? `打包下载（${targets.length} 项，ZIP）` : '打包下载（ZIP）'
+    : multi ? `下载（${targets.length} 项）` : '下载';
+  const downloadTitle = shareDirs
+    ? '分享内容暂不支持打包下载，请进入文件夹后选择文件下载'
+    : domainBlocked
+      ? '文件夹打包下载仅支持个人云新版（personal_new）'
+      : zipBusy
+        ? '已有文件夹正在打包生成 ZIP，请稍候'
+        : hasDir
+          ? '由 139 服务端打包为 ZIP，完成后自动加入 aria2 下载队列'
+          : undefined;
   const items: MenuItemDef[] = [];
 
   if (multi) items.push({ id: 'header-sel', label: `已选 ${targets.length} 项`, header: true });
@@ -95,9 +127,9 @@ export function buildItemMenu(item: FileItem): MenuItemDef[] {
 
   items.push({
     id: 'download',
-    label: multi ? `下载（${targets.length} 项）` : '下载',
-    disabled: allDirs,
-    title: allDirs ? '文件夹请进入后选择文件下载' : undefined,
+    label: downloadLabel,
+    disabled: zipBusy,
+    title: downloadTitle,
     onSelect: () => runItemAction('download', item),
   });
 

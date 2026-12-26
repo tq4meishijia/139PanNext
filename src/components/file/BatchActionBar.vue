@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
-import { Copy, Download, FolderInput, Trash2, X } from '@lucide/vue';
+import { Copy, Download, FolderArchive, FolderInput, Trash2, X } from '@lucide/vue';
 import { useFilesStore } from '../../stores/files';
 
 const files = useFilesStore();
@@ -25,9 +25,19 @@ function onCheckAll(e: Event) {
   files.setSelectAll((e.target as HTMLInputElement).checked);
 }
 
+// 所选包含文件夹时，批量入口变为“打包下载”：由服务端生成一个 ZIP 后交给 aria2
+const batchHasDir = computed(() => selectedInView.value.some((i) => i.isDir));
+const batchBusy = computed(() => batchHasDir.value && files.archiveActive.value);
+const batchLabel = computed(() => (batchBusy.value ? '打包中…' : batchHasDir.value ? '打包下载' : '下载'));
+const batchTitle = computed(() => {
+  if (!batchHasDir.value) return '下载所选文件';
+  if (files.isShareView.value) return '分享内容暂不支持打包下载，请进入文件夹后选择文件下载';
+  if (batchBusy.value) return '已有文件夹正在打包生成 ZIP，请等待完成或先取消当前打包';
+  return '将所选文件夹/文件打包为 ZIP 后下载（仅个人云新版）';
+});
+
 function onBatchDownload() {
-  if (files.isShareView.value) void files.downloadShareSelected(files.selectedItems.value);
-  else void files.downloadFiles(files.selectedItems.value);
+  void files.downloadFiles(files.selectedItems.value);
 }
 </script>
 
@@ -44,9 +54,17 @@ function onBatchDownload() {
     />
     <span class="batch-count">已选 <strong class="num">{{ files.state.selectedIds.length }}</strong> 项</span>
     <span class="batch-sep" />
-    <button type="button" class="btn btn-sm btn-ghost" @click="onBatchDownload">
-      <Download :size="16" :stroke-width="1.75" />
-      <span>下载</span>
+    <button
+      type="button"
+      class="btn btn-sm btn-ghost"
+      data-testid="batch-download-btn"
+      :disabled="batchBusy"
+      :title="batchTitle"
+      @click="onBatchDownload"
+    >
+      <FolderArchive v-if="batchHasDir" :size="16" :stroke-width="1.75" />
+      <Download v-else :size="16" :stroke-width="1.75" />
+      <span>{{ batchLabel }}</span>
     </button>
     <template v-if="files.canWrite.value">
       <button

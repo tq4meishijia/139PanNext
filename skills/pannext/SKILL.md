@@ -49,7 +49,7 @@ description: 通过 139PanNext CLI 或 MCP 管理中国移动云盘（139 云盘
 - `list_dir` 中 `folderId` 优先于 `path`；`path` 默认为 `/`。
 - `get_download_url`：`remotePath` 与 `item` 二选一；`share_download_url` 需 `linkId` + `coId`。
 - `move_items` 需 `srcPaths`（数组）、`dstDir`、`copy`（布尔）；`remove_items` 需 `paths`（数组），仅 `personal_new` 域支持。
-- `add_url_downloads` 仅接受 `http://` / `https://`；`add_cloud_downloads` 的 `items` 与 `remotePaths` 至少给一个，且不能对目录取直链；两者均支持 `wait`（布尔）与 `timeoutMs`（默认 60000），CLI 未指定 `wait` 时默认 true。
+- `add_url_downloads` 仅接受 `http://` / `https://`；`add_cloud_downloads` 的 `items` 与 `remotePaths` 至少给一个；普通文件逐项取直链，`personal_new` 文件夹由 139 服务端打包为 ZIP 后再交给 aria2（混合选择合并为一个 ZIP，`gids` 只含 1 个任务；ZIP 生成可能耗时数十秒到数分钟，随后才出现在 `list_downloads`）；其它云盘域选择文件夹返回 `ERR_ARCHIVE_*`。两者均支持 `wait`（布尔）与 `timeoutMs`（默认 60000），CLI 未指定 `wait` 时默认 true。
 - `remove_download` 只删任务，**永不删除本地文件**。
 - `enqueue_upload` 的 `localPaths` 必须是本机绝对路径；`wait=true` 时 `timeoutMs` 默认 60000（上限 600000），超时返回 `timedOut=true` 而非报错。
 - `set_transfer_settings` 的 `settings` 为对象，字段 camelCase：`downloadConcurrency` `uploadConcurrency` `defaultDownloadDir` `maxUploadBps` `maxDownloadBps`。
@@ -66,6 +66,10 @@ description: 通过 139PanNext CLI 或 MCP 管理中国移动云盘（139 云盘
 | `ERR_NETWORK` | 网络/接口超时 | 可重试一次；仍失败告知用户检查网络 |
 | `ERR_ARIA2_CONNECT` | 下载引擎未连接 | 调 `restart_aria2_engine`，确认 `aria2c.exe` 存在 |
 | `ERR_TASK_START_FAILED` | 下载任务启动失败 | 检查 `failed` 明细与下载目录写权限 |
+| `ERR_ARCHIVE_EMPTY` | 所选文件夹为空，无可打包内容 | 告知用户目录为空，无需处理 |
+| `ERR_ARCHIVE_FAILED` / `ERR_ARCHIVE_TIMEOUT` | 139 服务端打包任务失败/超过 300s 未完成 | 如实转述 code/文案，可稍后重试或改选子目录 |
+| `ERR_ARCHIVE_NO_TASK` / `ERR_ARCHIVE_NO_URL` / `ERR_ARCHIVE_BAD_RESPONSE` | 打包接口返回异常（无任务 ID/无 URL/结构异常） | 不要重复轮询，如实告知并附错误原文 |
+| `ERR_ARCHIVE_DOMAIN` | 当前存储域不支持文件夹打包（仅 personal_new） | 提示用户切回个人云新版或进入文件夹选择文件 |
 | `SMS_REQUIRED:<scene>` | 登录需短信验证 | 无头通道不支持交互式短信，引导用户走桌面 App 登录 |
 
 CLI 退出码与错误码一一对应（见仓库内 `docs/AI_NATIVE.md` §3）；MCP 业务失败体现在 `isError=true` 与 content 中的 `{"op","error"}`。

@@ -32,6 +32,15 @@ pub struct DownloadMeta {
     pub dir: String,
     pub out: String,
     pub created_at_ms: i64,
+    /// 文件夹打包下载（F03）的来源信息：失败重试/链接过期时据此重新向服务端申请 ZIP 直链。
+    pub archive: Option<ArchiveRef>,
+}
+
+/// 一次打包下载的完整选择：多个 fileId + 目标 ZIP 文件名。
+#[derive(Debug, Clone)]
+pub struct ArchiveRef {
+    pub file_ids: Vec<String>,
+    pub zip_name: String,
 }
 
 struct EngineInner {
@@ -518,8 +527,16 @@ impl Aria2Manager {
             dir: dir.to_string(),
             out: out.to_string(),
             created_at_ms: now_ms,
+            archive: None,
         };
         self.add_with_meta(url, dir, out, &meta, false, false).await
+    }
+
+    /// 仅测试使用：注入一个指向本地 Mock RPC 的句柄，从而在不启动 aria2、不联网的前提下
+    /// 验证 `add_download` / `add_with_meta` 的真实入队路径。
+    #[cfg(test)]
+    pub(crate) async fn inject_rpc_for_test(&self, rpc: Arc<Aria2RpcClient>) {
+        self.inner.lock().await.rpc = Some(rpc);
     }
 
     pub fn cached_task(&self, gid: &str) -> Option<DownloadTask> {

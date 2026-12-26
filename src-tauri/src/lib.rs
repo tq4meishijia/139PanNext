@@ -93,6 +93,8 @@ pub fn run() {
             commands::transfer::get_transfer_settings,
             commands::transfer::set_transfer_settings,
             commands::download::add_cloud_downloads,
+            commands::archive::add_archive_downloads,
+            commands::archive::cancel_archive_download,
             commands::download::add_url_downloads,
             commands::download::list_downloads,
             commands::download::pause_download,

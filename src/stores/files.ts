@@ -8,6 +8,7 @@ import type {
 } from '../types/api';
 import { cloudApi } from '../api/cloud';
 import { downloadsApi } from '../api/downloads';
+import { archiveApi } from '../api/archive';
 import { transfersApi } from '../api/transfers';
 import { parseIpcError, type ParsedIpcError } from '../utils/error';
 import { currentCrumb, sliceCrumbsTo, type Crumb } from '../utils/breadcrumb';
@@ -50,6 +51,14 @@ interface ShareState {
   items: FileItem[];
 }
 
+/** 正在服务端生成 ZIP 的文件夹打包任务（仅内存态，用于“打包中/取消”提示；入队后由下载管理页接管） */
+export interface ArchiveJob {
+  requestId: string;
+  label: string;
+  itemIds: string[];
+  stage: 'packing' | 'canceling';
+}
+
 interface FilesState {
   domain: StorageDomain;
   cloudId: string;
@@ -73,6 +82,7 @@ interface FilesState {
   deleteOpen: boolean;
   downloadConfirmItems: FileItem[];
   downloadConfirmOpen: boolean;
+  archiveJobs: ArchiveJob[];
   directLink: { open: boolean; fileName: string; url: string; error: string };
   treeCache: Record<string, FileItem[]>;
   treeExpanded: string[];
@@ -108,6 +118,7 @@ const state = reactive<FilesState>({
   deleteOpen: false,
   downloadConfirmItems: [],
   downloadConfirmOpen: false,
+  archiveJobs: [],
   directLink: { open: false, fileName: '', url: '', error: '' },
   treeCache: {},
   treeExpanded: ['root'],
@@ -140,6 +151,8 @@ export function useFilesStore() {
     () => ui.state.activeSection === 'shares' || (ui.state.activeSection === 'files' && state.domain === 'share'),
   );
   const canWrite = computed(() => auth.loggedIn.value && state.domain === 'personal_new' && !isShareView.value);
+  /** 是否有文件夹正在服务端打包（用于入口禁用与顶部“打包中”横幅） */
+  const archiveActive = computed(() => state.archiveJobs.length > 0);
   const currentPath = computed(() => currentCrumb(state.crumbs).path || '/');
   const visibleItems = computed(() =>
     sortItems(filterItems(state.items, state.searchQuery), { key: state.sortKey, dir: state.sortDir }),
@@ -513,16 +526,12 @@ export function useFilesStore() {
     }
   }
 
-  async function downloadFiles(items: FileItem[], customDir?: string | null, navigateAfter = false): Promise<void> {
-    const files = items.filter((it) => !it.isDir);
-    if (!files.length) {
-      ui.pushToast({ type: 'info', message: '文件夹不支持直接下载，请进入文件夹后选择文件' });
-      return;
-    }
-    if (isShareView.value) {
-      await downloadShareItems(files);
-      return;
-    }
+  /** 纯文件下载：保持原有单文件/多文件行为不变（直接向 aria2 入队，逐文件进度/通知/持久化） */
+  async function downloadPlainFiles(
+    files: FileItem[],
+    customDir?: string | null,
+    navigateAfter = false,
+  ): Promise<void> {
     try {
       const res = await downloadsApi.addCloudDownloads(files, customDir || null);
       if (res.failed.length === 0) {
@@ -538,6 +547,104 @@ export function useFilesStore() {
       if (navigateAfter) ui.setSection('downloads');
     } catch (e) {
       ui.pushToast({ type: 'error', message: `下载失败：${parseIpcError(e).message}`, actionLabel: '查看下载页', actionKey: 'open-downloads' });
+    }
+  }
+
+  function newArchiveRequestId(): string {
+    try {
+      if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') return crypto.randomUUID();
+    } catch {
+      // 非安全上下文无 randomUUID 时退回时间戳 + 随机串
+    }
+    return `arch-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+  }
+
+  /**
+   * 文件夹打包下载：把所选文件夹（及同时选中的普通文件）整体交给 139 服务端打包成一个 ZIP，
+   * 生成期间在页面顶部显示“打包中”横幅并可取消；拿到最终 ZIP 直链后由后端自动交给 aria2 队列，
+   * 之后与普通下载一样出现在下载管理中（进度/暂停/重试/持久化由既有 aria2 队列负责）。
+   */
+  async function downloadFiles(items: FileItem[], customDir?: string | null, navigateAfter = false): Promise<void> {
+    const files = items.filter((it) => !it.isDir);
+    const dirs = items.filter((it) => it.isDir);
+    if (!files.length && !dirs.length) {
+      ui.pushToast({ type: 'info', message: '请选择要下载的文件或文件夹' });
+      return;
+    }
+    if (isShareView.value) {
+      if (dirs.length) {
+        ui.pushToast({ type: 'info', message: '分享内容暂不支持打包下载，请进入文件夹后选择文件下载' });
+      }
+      if (files.length) await downloadShareItems(files);
+      return;
+    }
+    if (!dirs.length) {
+      await downloadPlainFiles(files, customDir, navigateAfter);
+      return;
+    }
+    if (!auth.loggedIn.value) {
+      ui.pushToast({ type: 'info', message: '打包下载需要先登录账号' });
+      return;
+    }
+    if (state.domain !== 'personal_new') {
+      ui.pushToast({
+        type: 'error',
+        message: `文件夹打包下载仅支持个人云新版（personal_new），当前存储域为「${DOMAIN_LABELS[state.domain]}」`,
+      });
+      return;
+    }
+    if (state.archiveJobs.length) {
+      ui.pushToast({ type: 'info', message: '已有文件夹正在打包生成 ZIP，请等待完成或先取消当前打包' });
+      return;
+    }
+    const requestId = newArchiveRequestId();
+    const first = dirs[0] || files[0];
+    const label = items.length === 1 ? `${first.name}.zip` : `${first.name}等${items.length}项.zip`;
+    state.archiveJobs.push({ requestId, label, itemIds: items.map((it) => it.id), stage: 'packing' });
+    try {
+      const res = await archiveApi.addArchiveDownloads(items, customDir || null, requestId);
+      if (res.gids.length) {
+        ui.pushToast({
+          type: 'success',
+          message: `已开始打包下载：${label}`,
+          actionLabel: '去查看',
+          actionKey: 'open-downloads',
+        });
+        if (navigateAfter) ui.setSection('downloads');
+      } else {
+        const reason = res.failed[0]?.error || '打包任务未能加入下载队列';
+        ui.pushToast({ type: 'error', message: `打包下载失败：${parseIpcError(reason).message}` });
+      }
+    } catch (e) {
+      const parsed = parseIpcError(e);
+      if (parsed.code === 'ERR_ARCHIVE_CANCELED') {
+        ui.pushToast({ type: 'info', message: `已取消打包：${label}` });
+      } else {
+        ui.pushToast({ type: 'error', message: `打包下载失败：${parsed.message}` });
+      }
+    } finally {
+      state.archiveJobs = state.archiveJobs.filter((j) => j.requestId !== requestId);
+    }
+  }
+
+  /** 取消仍在服务端打包/轮询中的任务（只中止等待，不会删除任何本地或云端文件） */
+  async function cancelArchive(requestId: string): Promise<boolean> {
+    const job = state.archiveJobs.find((j) => j.requestId === requestId);
+    if (!job) return false;
+    if (job.stage === 'canceling') return true;
+    job.stage = 'canceling';
+    try {
+      const accepted = await archiveApi.cancelArchiveDownload(requestId);
+      if (!accepted) {
+        job.stage = 'packing';
+        ui.pushToast({ type: 'info', message: '打包任务已结束，无需取消' });
+        return false;
+      }
+      return true;
+    } catch (e) {
+      job.stage = 'packing';
+      ui.pushToast({ type: 'error', message: `取消打包失败：${parseIpcError(e).message}` });
+      return false;
     }
   }
 
@@ -724,6 +831,7 @@ export function useFilesStore() {
     seq += 1;
     shareSeq += 1;
     closeWriteDialogs();
+    state.archiveJobs = [];
     state.items = [];
     state.hasLoaded = false;
     state.quota = null;
@@ -783,6 +891,8 @@ export function useFilesStore() {
     moveCopy,
     removeSelected,
     downloadFiles,
+    archiveActive,
+    cancelArchive,
     showDirectLink,
     enqueueUploadPaths,
     openShare,
