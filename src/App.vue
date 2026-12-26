@@ -112,7 +112,7 @@ function anyModalOpen(): boolean {
       files.state.deleteOpen ||
       files.state.downloadConfirmOpen ||
       files.state.directLink.open ||
-      preview.state.open,
+      preview.state.open ||
       recycle.state.confirmDelete ||
       recycle.state.confirmClear,
   );
