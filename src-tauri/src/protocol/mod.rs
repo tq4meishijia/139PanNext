@@ -1,4 +1,5 @@
 pub mod auth;
+pub mod archive;
 pub mod client;
 pub mod crypto;
 pub mod json_ext;

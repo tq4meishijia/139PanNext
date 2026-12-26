@@ -671,16 +671,7 @@ impl AiContext {
                 let gid = s(a, "gid");
                 let meta = st.aria2.meta_of(&gid)
                     .ok_or_else(|| "ERR_NOT_FOUND:未找到该下载任务的元数据，请重新添加下载".to_string())?;
-                let new_url = if meta.source_kind == crate::types::DownloadSourceKind::Cloud {
-                    if let Some(item) = &meta.cloud_item {
-                        let dom = meta.cloud_domain.clone().unwrap_or_else(|| client.domain_type());
-                        client.download_url_for(item, &dom).await.map_err(to_ipc_err)?
-                    } else if let Some(rp) = &meta.remote_path {
-                        let it = client.resolve(rp).await.map_err(to_ipc_err)?;
-                        let dom = client.domain_type();
-                        client.download_url_for(&it, &dom).await.map_err(to_ipc_err)?
-                    } else { meta.url.clone() }
-                } else { meta.url.clone() };
+                let new_url = crate::commands::download::refreshed_download_url(st, &meta).await?;
                 ok(st.aria2.replace_retry(&gid, &new_url).await?)
             }
             "pause_all_downloads" => { st.aria2.pause_all().await?; ok(json!({ "ok": true })) }

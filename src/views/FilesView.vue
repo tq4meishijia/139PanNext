@@ -11,6 +11,7 @@ import { pickUploadFiles } from '../api/client';
 import BreadcrumbBar from '../components/file/BreadcrumbBar.vue';
 import ShareLinkBar from '../components/file/ShareLinkBar.vue';
 import BatchActionBar from '../components/file/BatchActionBar.vue';
+import ArchiveProgressBanner from '../components/file/ArchiveProgressBanner.vue';
 import FileTable from '../components/file/FileTable.vue';
 import FileGrid from '../components/file/FileGrid.vue';
 import StatePlaceholder from '../components/common/StatePlaceholder.vue';
@@ -132,6 +133,7 @@ async function uploadFromEmpty() {
 
     <div class="content-area">
       <BatchActionBar v-if="selectedVisibleCount > 0 && listItems.length > 0" />
+      <ArchiveProgressBanner />
 
       <SearchResultsPanel
         v-if="search.state.active"

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue';
-import { Download, FolderOpen, Link2, MoreHorizontal } from '@lucide/vue';
+import { Download, FolderArchive, FolderOpen, Link2, MoreHorizontal } from '@lucide/vue';
 import type { FileItem } from '../../types/api';
 import { fmtSize, fmtTime, splitFileName } from '../../utils/format';
 import { validateFileName } from '../../utils/fileOps';
@@ -151,16 +151,27 @@ function onCheck(e: MouseEvent) {
     </td>
     <td class="col-actions" @click.stop @dblclick.stop>
       <div class="row-actions">
-        <button
-          v-if="item.isDir"
-          type="button"
-          class="icon-btn icon-btn-sm row-act"
-          :aria-label="`打开 ${item.name}`"
-          :title="`打开 ${item.name}`"
-          @click="emit('open')"
-        >
-          <FolderOpen :size="16" :stroke-width="1.75" />
-        </button>
+        <template v-if="item.isDir">
+          <button
+            type="button"
+            class="icon-btn icon-btn-sm row-act"
+            data-testid="archive-download-btn"
+            :aria-label="`打包下载 ${item.name}`"
+            :title="`打包下载（ZIP）：${item.name}`"
+            @click.stop="emit('action', 'download')"
+          >
+            <FolderArchive :size="16" :stroke-width="1.75" />
+          </button>
+          <button
+            type="button"
+            class="icon-btn icon-btn-sm row-act"
+            :aria-label="`打开 ${item.name}`"
+            :title="`打开 ${item.name}`"
+            @click="emit('open')"
+          >
+            <FolderOpen :size="16" :stroke-width="1.75" />
+          </button>
+        </template>
         <template v-else>
           <button
             type="button"

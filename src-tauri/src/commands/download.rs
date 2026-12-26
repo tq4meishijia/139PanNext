@@ -22,7 +22,7 @@ pub fn path_err_for_validation(v: &DownloadDirValidation) -> String {
     }
 }
 
-fn resolve_target_dir(state: &AppState, dir: Option<String>) -> Result<String, String> {
+pub(crate) fn resolve_target_dir(state: &AppState, dir: Option<String>) -> Result<String, String> {
     if let Some(d) = dir.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
         let v = validate_dir_common(d);
         if !v.valid { return Err(path_err_for_validation(&v)); }
@@ -40,7 +40,7 @@ pub(crate) async fn add_cloud_items(
     dir: Option<String>,
     forced: Option<(String, String)>,
 ) -> Result<AddDownloadsResult, String> {
-    let target_dir = resolve_target_dir(state, dir)?;
+    let target_dir = resolve_target_dir(state, dir.clone())?;
     let forced_target = if let Some((fd, fo)) = &forced {
         let v = validate_dir_common(fd);
         if !v.valid { return Err(path_err_for_validation(&v)); }
@@ -54,9 +54,11 @@ pub(crate) async fn add_cloud_items(
 
     let mut work: Vec<(FileItem, Option<String>)> = Vec::new();
     let mut failed: Vec<TaskFailure> = Vec::new();
+    // F03：选择中直接包含的文件夹（稍后与服务端解析出的文件夹、文件一起打包为一个 ZIP）。
+    let mut dirs: Vec<FileItem> = Vec::new();
     for it in items.unwrap_or_default() {
         if it.is_dir {
-            failed.push(TaskFailure { path: it.name, error: "ERR_API:不能对目录取下载链接".into() });
+            dirs.push(it);
         } else {
             work.push((it, None));
         }
@@ -65,10 +67,21 @@ pub(crate) async fn add_cloud_items(
         let rp = rp.trim();
         if rp.is_empty() { continue; }
         match client.resolve(rp).await {
-            Ok(it) if it.is_dir => failed.push(TaskFailure { path: rp.to_string(), error: "ERR_API:不能对目录取下载链接".into() }),
+            Ok(it) if it.is_dir => dirs.push(it),
             Ok(it) => work.push((it, Some(rp.to_string()))),
             Err(e) => failed.push(TaskFailure { path: rp.to_string(), error: to_ipc_err(e) }),
         }
+    }
+
+    // F03 文件夹打包下载：只要本次选择包含文件夹，就把整批（文件 + 文件夹）交给 139 服务端
+    // 打包成一个 ZIP，再把 ZIP 直链加入 aria2 队列（生成中/失败/超时/取消由 archive 模块处理）。
+    // 纯文件选择仍走下方原有路径，行为保持不变。
+    if !dirs.is_empty() {
+        let mut all = dirs;
+        all.extend(work.into_iter().map(|(it, _)| it));
+        let mut res = super::archive::add_archive_items(state, all, dir, forced, None).await?;
+        res.failed.extend(failed);
+        return Ok(res);
     }
 
     let mut seen = std::collections::HashSet::new();
@@ -182,22 +195,34 @@ pub async fn retry_download(gid: String, state: State<'_, Arc<AppState>>) -> Res
             return Err(format!("ERR_TASK_STATE:当前任务状态为 {:?}，仅失败、已移除或已完成任务可重试", task.status));
         }
     }
-    let new_url = if meta.source_kind == DownloadSourceKind::Cloud {
+    let new_url = refreshed_download_url(state.inner(), &meta).await?;
+    state.aria2.replace_retry(&gid, &new_url).await
+}
+
+/// 重新换取下载地址（失败重试 / 链接过期时使用）。
+/// 打包下载任务（F03）会重新向服务端申请一个新的 ZIP 直链；普通云盘文件与 URL 任务保持原逻辑。
+pub(crate) async fn refreshed_download_url(
+    state: &Arc<AppState>,
+    meta: &crate::aria2::DownloadMeta,
+) -> Result<String, String> {
+    if let Some(arc) = &meta.archive {
+        return super::archive::request_archive_url(state, &arc.file_ids, &arc.zip_name, None).await;
+    }
+    if meta.source_kind == DownloadSourceKind::Cloud {
         let client = state.client();
         if let Some(item) = &meta.cloud_item {
             let dom = meta.cloud_domain.clone().unwrap_or_else(|| client.domain_type());
-            client.download_url_for(item, &dom).await.map_err(to_ipc_err)?
+            client.download_url_for(item, &dom).await.map_err(to_ipc_err)
         } else if let Some(rp) = &meta.remote_path {
             let it = client.resolve(rp).await.map_err(to_ipc_err)?;
             let dom = client.domain_type();
-            client.download_url_for(&it, &dom).await.map_err(to_ipc_err)?
+            client.download_url_for(&it, &dom).await.map_err(to_ipc_err)
         } else {
-            meta.url.clone()
+            Ok(meta.url.clone())
         }
     } else {
-        meta.url.clone()
-    };
-    state.aria2.replace_retry(&gid, &new_url).await
+        Ok(meta.url.clone())
+    }
 }
 
 #[tauri::command(rename_all = "camelCase")]
