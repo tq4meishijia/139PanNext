@@ -214,7 +214,7 @@ npm run tauri build
 
 产物位置：
 - Release 主程序：`src-tauri/target/release/pannext.exe`（同目录 Tauri 会自动放置 `aria2c.exe`，绿色分发需两个文件放在一起）
-- NSIS 当前用户安装包：`src-tauri/target/release/bundle/nsis/139PanNext_0.1.0_x64-setup.exe`
+- NSIS 当前用户安装包：`src-tauri/target/release/bundle/nsis/139PanNext_0.2.0_x64-setup.exe`
 
 ### 本机无 Visual Studio 时的纯用户态编译环境（已验证）
 
