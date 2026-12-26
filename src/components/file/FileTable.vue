@@ -5,6 +5,9 @@ import type { FileItem } from '../../types/api';
 import { useFilesStore } from '../../stores/files';
 import { useUiStore } from '../../stores/ui';
 import { buildItemMenu, runItemAction } from '../../utils/fileMenu';
+import { joinRemotePath } from '../../utils/fileOps';
+import { DRAG_MAX_ITEMS, type DragPayloadItem } from '../../api/crossWindowDrag';
+import { startPointerGesture } from '../../features/crossWindow/dragGesture';
 import FileRow from './FileRow.vue';
 
 const props = defineProps<{
@@ -77,6 +80,32 @@ function onRowMore(item: FileItem, e: MouseEvent) {
   ui.openContextMenu(rect.left, rect.bottom + 2, buildItemMenu(item), tr as HTMLElement | null);
 }
 
+/**
+ * F20 跨窗口拖拽源：按住行首手柄拖动。仅当前账号「个人云新版」可写文件页允许登记；
+ * 若该行已勾选则把勾选项作为一组（最多 50 项，与 Rust 侧校验一致），否则只拖当前行。
+ * 只传非敏感元数据（id/名称/是否目录/大小/远端路径），不传下载 URL 或任何凭据。
+ */
+function onRowDragStart(item: FileItem, ev: PointerEvent) {
+  if (!files.canWrite.value || files.state.domain !== 'personal_new' || files.isShareView.value || ui.state.activeSection !== 'files') {
+    ui.pushToast({ type: 'info', message: '仅当前账号的「个人云新版」文件页支持跨窗口拖拽（其他存储域仅支持浏览与下载）' });
+    return;
+  }
+  const chosen = files.state.selectedIds.includes(item.id) ? files.selectedItems.value : [item];
+  if (!chosen.length) return;
+  const basePath = files.currentPath.value;
+  const payload: DragPayloadItem[] = chosen.slice(0, DRAG_MAX_ITEMS).map((it) => ({
+    id: it.id,
+    name: it.name,
+    isDir: Boolean(it.isDir),
+    size: Number(it.size) || 0,
+    path: joinRemotePath(basePath, it.name),
+  }));
+  if (chosen.length > DRAG_MAX_ITEMS) {
+    ui.pushToast({ type: 'info', message: `单次最多拖拽 ${DRAG_MAX_ITEMS} 项，已取前 ${DRAG_MAX_ITEMS} 项` });
+  }
+  startPointerGesture(payload, ev);
+}
+
 function focusRowByIndex(idx: number) {
   const target = props.items[idx];
   if (!target) return;
@@ -146,7 +175,7 @@ function onKeydown(e: KeyboardEvent) {
 </script>
 
 <template>
-  <div class="table-scroll">
+  <div class="table-scroll" data-tab-scroll="files">
     <table
       class="file-table"
       data-testid="file-table"
@@ -222,6 +251,7 @@ function onKeydown(e: KeyboardEvent) {
           @rename-commit="files.rename(item, $event)"
           @rename-cancel="files.state.renamingId = null"
           @action="(kind) => runItemAction(kind === 'download' ? 'download' : 'direct-link', item)"
+          @drag-start="onRowDragStart(item, $event)"
         />
       </tbody>
     </table>

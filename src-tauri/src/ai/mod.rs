@@ -114,6 +114,20 @@ const OPS: &[OpSpec] = &[
         p!("page", "integer", false, "页码，从 1 开始（默认 1）"),
         p!("pageSize", "integer", false, "每页数量 1..=100（默认 50）"),
     ] },
+    OpSpec { name: "create_share", group: "share_manage", description: "创建我的分享（仅 personal_new 域，1..=50 项）；成功后返回分享链接与提取码，请仅在用户需要时展示或复制", read_only: false, params: &[
+        p!("itemIds", "string_array", true, "要分享的文件或文件夹 contentID 列表（1..=50）"),
+        p!("expires", "string", true, "有效期：permanent（永久）/7d（7 天）/1d（1 天）"),
+        p!("password", "string", true, "提取码：auto（需要提取码，由服务端生成）/none（无需提取码）"),
+        p!("name", "string", false, "分享名称，缺省为“分享文件”"),
+    ] },
+    OpSpec { name: "list_shares", group: "share_manage", description: "列出我的分享：qryType=1 我发出的、2 我收到的；支持分页与加载更多", read_only: true, params: &[
+        p!("qryType", "integer", false, "1=我发出的（默认），2=我收到的"),
+        p!("page", "integer", false, "页码，从 1 开始，默认 1"),
+        p!("pageSize", "integer", false, "每页条数 1..=100，默认 100"),
+    ] },
+    OpSpec { name: "revoke_shares", group: "share_manage", description: "取消我的分享：逐个调用 delOutLink（1..=50 条），返回逐项成败，部分失败如实列出", read_only: false, params: &[
+        p!("linkIds", "string_array", true, "要取消的分享 linkID 列表（1..=50）"),
+    ] },
 
     // ── 上传与传输设置 ─────────────────────────────────────────────────────
     OpSpec { name: "enqueue_upload", group: "transfer", description: "将本地文件加入上传队列；wait=true 可同步等待上传完成（适合非交互式编排）", read_only: false, params: &[
@@ -683,6 +697,34 @@ pub(crate) async fn run_local_state(st: &Arc<AppState>, op: &str, a: &Value) -> 
                     Some(_) => return Err("ERR_PARAM:pageSize 需在 1..=100 之间".into()),
                 };
                 ok(crate::protocol::search::search_files(&client, &keyword, kind.as_deref(), page, page_size).await.map_err(to_ipc_err)?)
+            }
+
+            // ── 我的分享管理（发出/收到列表、创建、取消；不涉及解析他人分享链接） ──
+            "create_share" => {
+                let input = crate::protocol::share_manage_api::CreateShareInput {
+                    item_ids: arr_s(a, "itemIds"),
+                    expires: s(a, "expires"),
+                    password: s(a, "password"),
+                    name: opt_s(a, "name").unwrap_or_default(),
+                };
+                ok(crate::commands::share_manage::create_share_impl(st, input).await?)
+            }
+            "list_shares" => {
+                let qry_type = a.get("qryType").and_then(Value::as_i64).unwrap_or(1);
+                let page = match a.get("page").and_then(Value::as_i64) {
+                    Some(v) if (1..=u32::MAX as i64).contains(&v) => v as u32,
+                    Some(_) => return Err("ERR_PARAM:page 必须是 1..=4294967295 的整数".into()),
+                    None => 1,
+                };
+                let page_size = match a.get("pageSize").and_then(Value::as_i64) {
+                    Some(v) if (1..=u32::MAX as i64).contains(&v) => v as u32,
+                    Some(_) => return Err("ERR_PARAM:pageSize 必须是 1..=100 的整数".into()),
+                    None => crate::protocol::share_manage_api::DEFAULT_PAGE_SIZE,
+                };
+                ok(crate::commands::share_manage::list_shares_impl(st, qry_type, page, page_size).await?)
+            }
+            "revoke_shares" => {
+                ok(crate::commands::share_manage::revoke_shares_impl(st, arr_s(a, "linkIds")).await?)
             }
 
             // ── transfer ──

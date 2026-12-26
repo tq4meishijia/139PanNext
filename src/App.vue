@@ -12,6 +12,8 @@ import { useTransferStore } from './stores/transfers';
 import { useSettingsStore } from './stores/settings';
 import { useSearchStore } from './stores/search';
 import { usePreviewStore } from './stores/preview';
+import { useShareManageStore } from './stores/shareManage';
+import { useUpdaterStore } from './stores/updater';
 import { listenSafe, pickUploadFiles } from './api/client';
 import { floatWidgetMain } from './features/float/useFloatWidgetMain';
 
@@ -22,6 +24,9 @@ import FilesView from './views/FilesView.vue';
 import RecycleBinView from './views/RecycleBinView.vue';
 import DownloadManagerView from './components/download/DownloadManagerView.vue';
 import UploadTasksView from './components/upload/UploadTasksView.vue';
+import ShareManageView from './components/share/ShareManageView.vue';
+import CreateShareDialog from './components/share/CreateShareDialog.vue';
+import RevokeShareDialog from './components/share/RevokeShareDialog.vue';
 import TransferDrawer from './components/transfer/TransferDrawer.vue';
 import LoginDialog from './components/auth/LoginDialog.vue';
 import TransferSettingsDialog from './components/settings/TransferSettingsDialog.vue';
@@ -34,6 +39,10 @@ import ContextMenu from './components/file/ContextMenu.vue';
 import ToastHost from './components/common/ToastHost.vue';
 import DropUploadOverlay from './components/common/DropUploadOverlay.vue';
 import FilePreviewViewer from './components/preview/FilePreviewViewer.vue';
+import TabBar from './features/tabs/TabBar.vue';
+import { useTabsStore } from './features/tabs/tabStore';
+import CrossWindowDragLayer from './features/crossWindow/CrossWindowDragLayer.vue';
+import UpdaterDialog from './components/modals/UpdaterDialog.vue';
 
 const ui = useUiStore();
 const auth = useAuthStore();
@@ -44,6 +53,12 @@ const transfers = useTransferStore();
 const settings = useSettingsStore();
 const search = useSearchStore();
 const preview = usePreviewStore();
+const share = useShareManageStore();
+const tabs = useTabsStore();
+
+// F20：每个窗口启动时把当前工作区作为第一个标签；不持久化（刷新/重启回到单标签）。
+tabs.initTabs();
+const updater = useUpdaterStore();
 
 const dragActive = ref(false);
 const mkdirBusy = ref(false);
@@ -114,7 +129,10 @@ function anyModalOpen(): boolean {
       files.state.directLink.open ||
       preview.state.open ||
       recycle.state.confirmDelete ||
-      recycle.state.confirmClear,
+      recycle.state.confirmClear ||
+      share.state.create.open ||
+      share.state.revoke.open ||
+      updater.state.dialogOpen,
   );
 }
 
@@ -136,6 +154,32 @@ function onGlobalKeydown(e: KeyboardEvent) {
   const inInput = target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable);
   const key = e.key;
 
+  // F20 多标签快捷键：Ctrl+T 新建、Ctrl+W 关闭当前（仅当多于一个）、Ctrl+Tab 循环、Ctrl+1..9 直达。
+  if ((e.ctrlKey || e.metaKey) && !e.altKey) {
+    if (key === 't' || key === 'T') {
+      e.preventDefault();
+      void tabs.createTab();
+      return;
+    }
+    if (key === 'w' || key === 'W') {
+      e.preventDefault();
+      if (tabs.state.tabs.length > 1) void tabs.closeTab(tabs.state.activeId);
+      return;
+    }
+    if (key === 'Tab') {
+      e.preventDefault();
+      void tabs.cycleTab(e.shiftKey ? -1 : 1);
+      return;
+    }
+    if (!e.shiftKey && /^[1-9]$/.test(key)) {
+      if (tabs.state.tabs.length > 1) {
+        e.preventDefault();
+        void tabs.activateTabIndex(Number(key) - 1);
+      }
+      return;
+    }
+  }
+
   if ((e.ctrlKey || e.metaKey) && (key === 'f' || key === 'F')) {
     e.preventDefault();
     document.querySelector<HTMLInputElement>('[data-testid="search-input"]')?.focus();
@@ -154,6 +198,7 @@ function onGlobalKeydown(e: KeyboardEvent) {
   if (key === 'F5' || ((e.ctrlKey || e.metaKey) && (key === 'r' || key === 'R'))) {
     e.preventDefault();
     if (currentSection.value === 'recycle') void recycle.refresh();
+    else if (currentSection.value === 'share-manage') void share.refresh();
     else void files.refresh();
     return;
   }
@@ -243,6 +288,7 @@ onBeforeUnmount(() => {
 
 <template>
   <div class="app-shell" @click="ui.closeContextMenu()">
+    <TabBar />
     <TopToolbar />
     <div class="app-middle">
       <SidebarNav />
@@ -250,6 +296,7 @@ onBeforeUnmount(() => {
         <DownloadManagerView v-if="currentSection === 'downloads'" />
         <UploadTasksView v-else-if="currentSection === 'uploads'" />
         <RecycleBinView v-else-if="currentSection === 'recycle'" />
+        <ShareManageView v-else-if="currentSection === 'share-manage'" />
         <FilesView v-else />
         <TransferDrawer />
       </main>
@@ -258,6 +305,7 @@ onBeforeUnmount(() => {
 
     <LoginDialog />
     <TransferSettingsDialog :open="settings.state.dialogOpen" @close="settings.closeDialog()" />
+    <UpdaterDialog />
     <MkdirDialog
       :open="files.state.mkdirOpen"
       :current-path="files.currentPath.value"
@@ -296,10 +344,13 @@ onBeforeUnmount(() => {
       @close="files.state.downloadConfirmOpen = false"
       @confirm="onDownloadConfirm"
     />
+    <CreateShareDialog />
+    <RevokeShareDialog />
 
     <ContextMenu />
     <FilePreviewViewer />
     <ToastHost />
+    <CrossWindowDragLayer />
     <DropUploadOverlay
       :active="dragActive"
       :target-path="files.currentPath.value"

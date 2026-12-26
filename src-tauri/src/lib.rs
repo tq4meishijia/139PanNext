@@ -3,6 +3,7 @@ pub mod aria2;
 pub mod commands;
 pub mod credential;
 pub mod features;
+pub mod cross_window;
 pub mod login;
 pub mod path_utils;
 pub mod protocol;
@@ -11,6 +12,7 @@ pub mod settings;
 pub mod state;
 pub mod transfer;
 pub mod types;
+pub mod updater;
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -62,6 +64,10 @@ pub fn run() {
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_clipboard_manager::init())
         .plugin(tauri_plugin_opener::init())
+        // Signed updater plugin: registered for its Rust command surface only;
+        // the frontend never invokes the plugin's JS APIs and no capability
+        // permission is granted to them.
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .invoke_handler(tauri::generate_handler![
             commands::favorites::favorites_get,
             commands::favorites::favorites_set_star,
@@ -69,6 +75,12 @@ pub fn run() {
             commands::favorites::favorites_rename_tag,
             commands::favorites::favorites_delete_tag,
             commands::favorites::favorites_set_file_tags,
+            commands::updater::get_update_status,
+            commands::updater::get_update_activity,
+            commands::updater::check_for_update,
+            commands::updater::download_update,
+            commands::updater::install_update,
+            commands::updater::restart_for_update,
             commands::session::get_status,
             commands::session::get_quota,
             commands::session::refresh_session,
@@ -92,6 +104,9 @@ pub fn run() {
             commands::preview::get_preview,
             commands::files::share_list,
             commands::files::share_download_url,
+            commands::share_manage::create_share,
+            commands::share_manage::list_my_shares,
+            commands::share_manage::revoke_shares,
             commands::transfer::enqueue_upload,
             commands::transfer::enqueue_download,
             commands::transfer::pause_transfer,
@@ -141,10 +156,17 @@ pub fn run() {
             commands::thumbnails::f22_get_thumbnail_cache_stats,
             commands::thumbnails::f22_clear_thumbnail_cache,
             commands::clipboard_upload::f22_upload_clipboard_screenshot,
+            cross_window::cross_window_open_workspace_window,
+            cross_window::cross_window_drag_begin,
+            cross_window::cross_window_drag_claim,
+            cross_window::cross_window_drag_release,
+            cross_window::cross_window_drag_cancel,
+            cross_window::cross_window_drag_execute,
         ])
         .setup(|app| {
             let state = AppState::init(app_data_dir_path(app));
             app.manage(state.clone());
+            app.manage(cross_window::DragRegistry::new());
             state.install_app(&app.handle());
             // F16：桌面 GUI 是运行中任务的唯一所有者；启动仅当前用户可访问的本机 IPC 监听。
             // 端口被同目录的另一个 GUI 占用/ACL 创建失败时返回 None，不影响桌面功能。
@@ -160,6 +182,10 @@ pub fn run() {
             app.manage(thumbnail_cache.clone());
             thumbnail_cache.spawn_maintenance();
             features::clipboard_upload::spawn_maintenance(Arc::downgrade(&state));
+            // Inert until the user explicitly calls an update command. The
+            // manager snapshots the build-time config; no background polling.
+            let updater = updater::build_manager(&app.handle());
+            app.manage(updater);
 
             let show_item = MenuItemBuilder::with_id("tray-show", "显示 139PanNext").build(app)?;
             let quit_item = MenuItemBuilder::with_id("tray-quit", "退出").build(app)?;
@@ -208,7 +234,30 @@ pub fn run() {
                 }
                 return;
             }
-            if window.label() != "main" {
+            let label = window.label();
+            // F20 额外工作区窗口（tabs-1..tabs-8）：真实关闭并清理拖拽会话；
+            // 原生文件拖入事件只回发给本窗口，不能广播给其它窗口。
+            if cross_window::is_tab_label(label) {
+                match event {
+                    WindowEvent::CloseRequested { .. } | WindowEvent::Destroyed => {
+                        cross_window::cleanup_window(&window.app_handle(), label);
+                    }
+                    WindowEvent::DragDrop(DragDropEvent::Drop { paths, .. }) => {
+                        let paths: Vec<String> = paths.iter().map(|p| p.to_string_lossy().to_string())
+                            .filter(|s| !s.is_empty()).collect();
+                        if !paths.is_empty() {
+                            let _ = window.app_handle().emit_to(
+                                label,
+                                "native-drop",
+                                serde_json::json!({ "paths": paths }),
+                            );
+                        }
+                    }
+                    _ => {}
+                }
+                return;
+            }
+            if label != "main" {
                 return;
             }
             match event {
@@ -220,7 +269,12 @@ pub fn run() {
                     let paths: Vec<String> = paths.iter().map(|p| p.to_string_lossy().to_string())
                         .filter(|s| !s.is_empty()).collect();
                     if !paths.is_empty() {
-                        let _ = window.app_handle().emit("native-drop", serde_json::json!({ "paths": paths }));
+                        // 仅回发给主窗口：多窗口下全局 emit 会把主窗口的拖入路径误送给其它窗口。
+                        let _ = window.app_handle().emit_to(
+                            label,
+                            "native-drop",
+                            serde_json::json!({ "paths": paths }),
+                        );
                     }
                 }
                 _ => {}
@@ -231,6 +285,9 @@ pub fn run() {
     let cleaned = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
     app.run(move |handle, event| {
         if matches!(event, RunEvent::Exit | RunEvent::ExitRequested { .. }) {
+            if let Some(reg) = handle.try_state::<cross_window::DragRegistry>() {
+                reg.clear();
+            }
             if !cleaned.swap(true, std::sync::atomic::Ordering::SeqCst) {
                 // F16：先停止接收新的 CLI/MCP 队列请求，再关闭引擎并刷盘。
                 if let Some(server) = handle.try_state::<Option<Arc<queue_ipc::QueueIpcServer>>>() {

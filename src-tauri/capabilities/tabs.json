@@ -1,0 +1,19 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "tabs",
+  "description": "Least-privilege capabilities for extra F20 workspace windows created at runtime (labels tabs-1..tabs-8). Same permission set as main; remote login window and any other window stay excluded.",
+  "windows": ["tabs-*"],
+  "permissions": [
+    "core:default",
+    "core:event:default",
+    "core:window:default",
+    "dialog:allow-open",
+    "dialog:allow-save",
+    "clipboard-manager:allow-write-text",
+    "notification:allow-is-permission-granted",
+    "notification:allow-request-permission",
+    "notification:allow-notify",
+    "opener:allow-open-url",
+    "opener:allow-default-urls"
+  ]
+}

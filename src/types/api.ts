@@ -272,3 +272,53 @@ export interface RecycleTaskResult {
   taskType: string | null;
   failures: TaskFailure[];
 }
+
+// ================= 桌面自动更新（仅用户主动检查/确认安装） =================
+export type UpdatePhase =
+  | 'notConfigured'
+  | 'idle'
+  | 'checking'
+  | 'upToDate'
+  | 'available'
+  | 'downloading'
+  | 'readyToInstall'
+  | 'installing'
+  | 'installedPendingRestart'
+  | 'failed';
+
+export interface UpdateFailure {
+  code: string;
+  message: string;
+  stage: string;
+}
+
+export interface UpdateInfo {
+  currentVersion: string;
+  version: string;
+  notes?: string | null;
+  publishedAt?: string | null;
+}
+
+export interface UpdateProgress {
+  downloadedBytes: number;
+  totalBytes?: number | null;
+  percent?: number | null;
+}
+
+export interface UpdateSnapshot {
+  currentVersion: string;
+  configured: boolean;
+  phase: UpdatePhase;
+  update?: UpdateInfo | null;
+  progress?: UpdateProgress | null;
+  error?: UpdateFailure | null;
+  canCancel: boolean;
+}
+
+export interface UpdateActivity {
+  uploadIds: string[];
+  downloadIds: string[];
+  uploads: number;
+  downloads: number;
+  total: number;
+}

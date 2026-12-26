@@ -1,12 +1,14 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
-import { Copy, Download, FolderArchive, FolderInput, Star, Tag, Trash2, X } from '@lucide/vue';
+import { Copy, Download, FolderArchive, FolderInput, Share2, Star, Tag, Trash2, X } from '@lucide/vue';
 import { useFavoritesStore } from '../../stores/favorites';
 import { useFilesStore } from '../../stores/files';
+import { useShareManageStore } from '../../stores/shareManage';
 import { useUiStore } from '../../stores/ui';
 
 const files = useFilesStore();
 const favorites = useFavoritesStore();
+const share = useShareManageStore();
 const ui = useUiStore();
 const selectAllRef = ref<HTMLInputElement | null>(null);
 
@@ -55,6 +57,11 @@ async function onBatchStar() {
 
 function onBatchTags() {
   favorites.openTagDialog(selectedInView.value);
+}
+
+function onBatchShare() {
+  if (!files.canWrite.value) return;
+  share.openCreate(files.selectedItems.value.map((it) => ({ id: it.id, name: it.name, isDir: it.isDir })));
 }
 </script>
 
@@ -107,6 +114,16 @@ function onBatchTags() {
       </button>
     </template>
     <template v-if="files.canWrite.value">
+      <button
+        type="button"
+        class="btn btn-sm btn-ghost"
+        data-testid="batch-share-btn"
+        title="为所选文件或文件夹创建分享链接"
+        @click="onBatchShare"
+      >
+        <Share2 :size="16" :stroke-width="1.75" />
+        <span>分享</span>
+      </button>
       <button
         type="button"
         class="btn btn-sm btn-ghost"

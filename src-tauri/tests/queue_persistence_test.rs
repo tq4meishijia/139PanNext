@@ -128,6 +128,7 @@ fn test_settings(dir: &Path) -> TransferSettings {
         default_download_dir: dir.to_string_lossy().to_string(),
         max_upload_bps: 0,
         max_download_bps: 0,
+        notify_on_complete: false,
     }
 }
 
@@ -162,6 +163,9 @@ fn store_round_trip_persists_uploads_and_downloads() {
             thumb: "".into(),
             path: Some("/videos/movie.mkv".into()),
             md5: Some("abc".into()),
+            starred: false,
+            starred_at: None,
+            user_tags: Vec::new(),
         }),
         cloud_domain: Some("https://yun.example.com".into()),
         url: "https://yun.example.com/file?sign=abc&token=xyz".into(),
@@ -939,6 +943,9 @@ fn download_manager_persists_metadata_redacts_errors_and_prunes_history() {
         thumb: "".into(),
         path: Some("/videos/movie.mkv".into()),
         md5: None,
+        starred: false,
+        starred_at: None,
+        user_tags: Vec::new(),
     };
     let cloud_url = "https://yun.example.com/file?sign=SECRET_SIG&token=TOK".to_string();
     let mut metas = std::collections::HashMap::new();
@@ -953,6 +960,7 @@ fn download_manager_persists_metadata_redacts_errors_and_prunes_history() {
             dir: "C:/dl".into(),
             out: "g1.bin".into(),
             created_at_ms: 1000,
+            archive: None,
         },
     );
     metas.insert(
@@ -966,6 +974,7 @@ fn download_manager_persists_metadata_redacts_errors_and_prunes_history() {
             dir: "D:/downloads".into(),
             out: "movie.mkv".into(),
             created_at_ms: 2000,
+            archive: None,
         },
     );
     for (gid, created) in [("c1", 3000i64), ("c2", 5000), ("e1", 4000), ("r1", 6000)] {
@@ -980,6 +989,7 @@ fn download_manager_persists_metadata_redacts_errors_and_prunes_history() {
                 dir: "C:/dl".into(),
                 out: format!("{gid}.bin"),
                 created_at_ms: created,
+            archive: None,
             },
         );
     }
@@ -1177,6 +1187,7 @@ async fn aria2_restart_restores_downloads_from_persisted_queue() {
         default_download_dir: dl_dir.to_string_lossy().to_string(),
         max_upload_bps: 0,
         max_download_bps: 0,
+        notify_on_complete: false,
     };
     let dl = settings.default_download_dir.clone();
 
@@ -1206,6 +1217,9 @@ async fn aria2_restart_restores_downloads_from_persisted_queue() {
         thumb: "".into(),
         path: Some("/videos/c.bin".into()),
         md5: None,
+        starred: false,
+        starred_at: None,
+        user_tags: Vec::new(),
     };
     let gid_cloud = mgr1
         .add_download(
