@@ -328,7 +328,9 @@ impl AiContext {
         let dir = data_dir.unwrap_or_else(default_data_dir);
         #[cfg(windows)]
         {
-            if crate::queue_ipc::probe(&dir).await {
+            // 仅端点明确不存在才退回本进程。端点存在但忙/超时/响应异常时仍进入附着模式；
+            // 随后的队列调用会明确失败，绝不在可能已有 GUI 队列时悄悄启动第二个任务引擎。
+            if crate::queue_ipc::probe_state(&dir).await != crate::queue_ipc::EndpointState::Offline {
                 let state = AppState::init_client_only(dir);
                 return Arc::new(Self { state, attached: true });
             }

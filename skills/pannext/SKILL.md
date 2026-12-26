@@ -5,7 +5,7 @@ description: 通过 139PanNext CLI 或 MCP 管理中国移动云盘（139 云盘
 
 # 139PanNext AI 原生能力 Skill
 
-让 AI 助手用自然语言编排中国移动云盘操作。能力来自 `139PanNext` 的 Rust 核心（与桌面 App 共享 DPAPI 凭据），有两条等价调用通道：`pannext-cli`（命令行）与 `pannext-mcp`（MCP stdio 工具）。
+让 AI 助手用自然语言编排中国移动云盘操作。能力来自 `139PanNext` 的 Rust 核心（与桌面 App 共享 DPAPI 凭据），有两条调用通道：`pannext-cli`（命令行）与 `pannext-mcp`（MCP stdio 工具）。**执行位置有两种模式**：Windows 上同一数据目录的桌面 GUI 在线时，CLI/MCP 自动附着（`attached`），只能转发 23 项既有上传/下载任务与传输设置操作，由 GUI 独占管理队列；GUI 不在线时保持本进程独立执行（`local`）。先看结果里的位置标记，别把两种模式混着说。
 
 ## 适用场景与触发条件
 
@@ -21,20 +21,29 @@ description: 通过 139PanNext CLI 或 MCP 管理中国移动云盘（139 云盘
 
 ## 核心工作流
 
-1. **确认登录态**：先 `get_status`（只读）。若 `loggedIn=false`，优先 `import_legacy_config`（只读导入 `~/.cmcc139.json`，不覆盖原文件），失败再请用户提供 Authorization 并调用 `login_with_authorization`。不要在对话中回显凭据。
+1. **确认登录态**：`local` 模式下先 `get_status`（只读）。若 `loggedIn=false`，优先 `import_legacy_config`（只读导入 `~/.cmcc139.json`，不覆盖原文件），失败再请用户提供 Authorization 并调用 `login_with_authorization`。不要在对话中回显凭据。若返回 `ERR_IPC_UNSUPPORTED` 且 `mode=attached` 或 `_meta.mode=attached`，说明当前附着通道只服务任务队列，`get_status`/登录/目录/分享/回收站等非队列能力不能在附着进程执行；请用户改用桌面 GUI，或退出 GUI 后重新发起 CLI 调用 / 重启 MCP 进程，不能绕过 IPC 启动第二个任务引擎。
 2. **发现能力（MCP 通道）**：首次调用 `tools/list` 获取 49 个工具的 `inputSchema`；CLI 通道用 `pannext-cli ops` 或 `pannext-cli help <能力名>`。
-3. **只读探查**：写操作前先 `list_dir` 定位目标路径/`folderId`、确认 `isDir` 与 `domain`；只知道文件名、不确定所在目录时先用 `search_files` 按关键词全盘查找（返回 `namePath`/`idPath`/`parentFileId` 可用于定位）；下载前用 `validate_download_dir` 校验本地目录。
+3. **只读探查**：`local` 模式下写操作前先 `list_dir` 定位目标路径/`folderId`、确认 `isDir` 与 `domain`；只知道文件名、不确定所在目录时先用 `search_files` 按关键词全盘查找（返回 `namePath`/`idPath`/`parentFileId` 可用于定位）；下载前用 `validate_download_dir` 校验本地目录。`attached` 模式可直接读取 GUI 的队列与设置：`list_transfers`、`get_transfer_settings`、`list_downloads`、`get_download_engine_status`、`get_download_dir`、`validate_download_dir`；它不能取云盘直链或列目录。
 4. **编排执行**：严格按 `inputSchema` 传参；破坏性操作（删除、移动、取消/移除任务）先向用户复述目标并确认；批量操作返回 `BatchOpResult`，需检查 `failed` 数组而不是只看 HTTP 成功。
-5. **结果核验**：写操作后用对应只读工具复核（`list_dir` / `list_downloads` / `list_transfers` / `get_status`）。
+5. **结果核验**：写操作后用对应只读工具复核。`local` 可用 `list_dir` / `list_downloads` / `list_transfers` / `get_status`；`attached` 只能用 `list_downloads` / `list_transfers` 以及引擎/设置/目录查询，其他以 `ERR_IPC_UNSUPPORTED` 为准并如实说明。
 
 ## 工具选择
 
 | 场景 | 推荐通道 | 理由 |
 |---|---|---|
-| AI 助手已配置 MCP | MCP 工具 | 结构化 schema、会话内复用 aria2 与上传队列、无需拼命令行 |
+| AI 助手已配置 MCP | MCP 工具 | 结构化 schema、会话内复用本进程（`local`）或 GUI（`attached`）的引擎与队列、无需拼命令行 |
 | 脚本、批处理、CI、无 MCP 的助手 | CLI | 退出码明确、JSON 信封、易管道处理 |
-| 需要同步等上传完成 | CLI `--wait true` 或 MCP `enqueue_upload` + `list_transfers` 轮询 | 上传队列在进程内，CLI 一次性进程不加 `--wait` 会立即返回 |
-| 下载后轮询进度 | MCP `add_*_downloads`（默认 `wait=false`）获取 `gids` → `list_downloads` 按 gid 过滤；CLI 一次性进程默认 `wait=true` 同步等待完成并返回 `tasks`/`timedOut` | 下载是异步的，CLI 退出会回收 aria2，故默认等待 |
+| 需要同步等上传完成 | CLI `--wait true` 或 MCP `enqueue_upload` + `list_transfers` 轮询 | `local` 下上传队列在本进程，CLI 不加 `--wait` 会立即返回且退出会结束本进程调度；`attached` 下任务由 GUI 持有，`list_transfers` 查 GUI 队列，CLI 退出不影响任务 |
+| 下载后轮询进度 | MCP `add_*_downloads`（默认 `wait=false`）获取 `gids` → `list_downloads` 按 gid 过滤；CLI 默认 `wait=true` 同步等待 | `local` 下 CLI 退出会回收 aria2，故默认等待；`attached` 下等待的是 GUI 执行结果，退出 CLI 不会取消 GUI 任务 |
+
+### F16 附着模式速查（CLI/MCP 通用）
+
+- **先识别模式**：CLI 能力调用（JSON 信封）的 `mode` 与 MCP `tools/call` 的 `result._meta.mode` 为 `attached` 或 `local`；MCP `initialize.instructions` 也写明进程启动时的模式。`ops`/`tools/list` 仍列 49 项，模式不会改变能力目录。`--format text` 不显示模式，自动化请用 JSON。
+- **附着可做（23 项）**：全部 transfer/download 操作——`enqueue_upload`、`list_transfers`、`pause_transfer`、`resume_transfer`、`cancel_transfer`、`retry_transfer`、`clear_completed_transfers`、`get_transfer_settings`、`set_transfer_settings`；`add_cloud_downloads`、`add_url_downloads`、`list_downloads`、`pause_download`、`resume_download`、`remove_download`、`retry_download`、`pause_all_downloads`、`resume_all_downloads`、`restart_aria2_engine`、`get_download_engine_status`、`get_download_dir`、`validate_download_dir`、`set_download_dir`。这些调用由 GUI 的队列/设置执行，附着方不创建 aria2 或上传调度；取消、移除、改并发/下载目录会影响 GUI 里的同一批任务与设置。
+- **附着不可做（其余 26 项）**：`get_status`、`get_quota`、`refresh_session`、登录/登出/导入、诊断、`list_dir`/`search_files`/移动/删除/分享/回收站等不转发也不在本地执行，返回 `ERR_IPC_UNSUPPORTED`；不要向 IPC 塞 `authorization`/`cookie`/`token` 等字段（`ERR_IPC_FORBIDDEN`）。需要这些能力时让用户切回 GUI 或退出 GUI 后重启无头进程。
+- **超时/断连不重放**：`ERR_IPC_TIMEOUT`/`ERR_IPC_UNAVAILABLE`/`ERR_IPC_IO` 表示 GUI 未在预算内给出结果或连接失效，写操作结果未知；不要盲目重试上传/下载提交，先在 GUI 或恢复连接后用 `list_transfers`/`list_downloads` 核对。仅 `--timeout` 是 CLI 总预算，GUI 侧任务可能比 CLI 更晚结束。
+- **模式在启动时固定**：MCP 长驻或 CLI 单次调用启动后不会因 GUI 开/关而热切换。先开 GUI 再用 CLI/MCP 才会附着；GUI 不在线时进入的 `local` 进程不会共享后续打开的 GUI 队列。`local` 下 CLI 一次性进程仍用默认 `wait=true` 防退出回收引擎；`attached` 下 CLI 退出不回收 GUI 任务。
+- **平台/联调限制**：仅 Windows 实现命名管道附着；其他平台始终 `local`，没有 Unix socket。未做真实 GUI 进程联调，证据为本机命名管道集成测试（附着路由、并发、超时、回退、非法消息与凭据字段拒绝）；GUI 进程侧接线由 Rust 编译/单测与代码审查保证，不宣称已在真实账号/真实 GUI 上跑通。
 
 **能力分组速查**（仓库内 `docs/AI_NATIVE.md` 有完整参数表）：
 - `session`：`get_status` `get_quota` `refresh_session` `login_with_authorization` `import_legacy_config` `logout`
@@ -84,6 +93,10 @@ description: 通过 139PanNext CLI 或 MCP 管理中国移动云盘（139 云盘
 | `ERR_ARCHIVE_FAILED` / `ERR_ARCHIVE_TIMEOUT` | 139 服务端打包任务失败/超过 300s 未完成 | 如实转述 code/文案，可稍后重试或改选子目录 |
 | `ERR_ARCHIVE_NO_TASK` / `ERR_ARCHIVE_NO_URL` / `ERR_ARCHIVE_BAD_RESPONSE` | 打包接口返回异常（无任务 ID/无 URL/结构异常） | 不要重复轮询，如实告知并附错误原文 |
 | `ERR_ARCHIVE_DOMAIN` | 当前存储域不支持文件夹打包（仅 personal_new） | 提示用户切回个人云新版或进入文件夹选择文件 |
+| `ERR_IPC_UNSUPPORTED` | 附着模式尝试了非队列能力，或 op 不在 49 项目录 | 不重试、不绕过；查 `mode`，改用 GUI 或退出 GUI 后重启无头进程 |
+| `ERR_IPC_FORBIDDEN` | 请求夹带凭据字段（附着通道禁止） | 删除凭据字段；登录/凭据导入改在 GUI 或 `local` 模式完成 |
+| `ERR_IPC_TIMEOUT` / `ERR_IPC_UNAVAILABLE` / `ERR_IPC_IO` | GUI IPC 超时、离线/退出/繁忙或读写失败 | 写操作结果可能未知，先核对 GUI 队列再决定是否重试；不要切换到本进程重复提交 |
+| `ERR_IPC_VERSION` / `ERR_IPC_MALFORMED` / `ERR_IPC_BAD_REQUEST` | 协议版本或消息不合法 | 更新/重启匹配版本的 CLI/MCP；不要手写畸形请求 |
 | `SMS_REQUIRED:<scene>` | 登录需短信验证 | 无头通道不支持交互式短信，引导用户走桌面 App 登录 |
 
 CLI 退出码与错误码一一对应（见仓库内 `docs/AI_NATIVE.md` §3）；MCP 业务失败体现在 `isError=true` 与 content 中的 `{"op","error"}`。

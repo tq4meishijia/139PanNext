@@ -1,8 +1,8 @@
 # 139PanNext
 
-中国移动云盘（139 云盘）Windows 桌面客户端重写版：**Tauri 2 + 全 Rust 协议核心 + Vue 3 现代桌面 UI**，运行时彻底去除 Python（Python 仅用于协议测试向量生成与 Playwright E2E 测试脚本）；同时提供无头 CLI 与 MCP Server，供 AI 助手编排 40 项核心能力。
+中国移动云盘（139 云盘）Windows 桌面客户端重写版：**Tauri 2 + 全 Rust 协议核心 + Vue 3 现代桌面 UI**，运行时彻底去除 Python（Python 仅用于协议测试向量生成与 Playwright E2E 测试脚本）；同时提供无头 CLI 与 MCP Server，供 AI 助手编排 49 项核心能力。
 
-> 版本：`0.2.0`（内部四位记法 `0.2.0.0`）。`v0.1.0` tag 指向 `742834a`（桌面版 v0.1.0 验收基线）；`v0.2.0` 对应本次 AI 原生能力改造与文档完善，桌面 GUI 与 49 个 Tauri handler 零改动。
+> 版本：`0.2.0`（内部四位记法 `0.2.0.0`）。`v0.1.0` tag 指向 `742834a`（桌面版 v0.1.0 验收基线）；`v0.2.0` 对应本次 AI 原生能力改造与文档完善。49 个 Tauri handler 与 Vue 前端保持原契约不变；F16 只在桌面主进程增加队列 IPC 服务、启动/退出接线及 CLI/MCP 的附着模式。
 
 ## 核心特性
 
@@ -11,7 +11,7 @@
 - **内建下载引擎**：官方 aria2 1.37.0 sidecar，独立「下载管理」页（名称/进度/速度/状态/大小，云盘文件与手动 URL 添加、暂停/恢复/移除/失败换链重试），移除任务永不删除本地文件
 - **传输设置热生效**：下载并发（1–32）与上传并发（1–16）分开设置、立即生效并持久化；默认下载目录支持查看、修改、写探针与剩余空间校验
 - **凭据安全**：Windows DPAPI 加密落盘；密码与短信验证码仅驻内存；旧版明文配置只读不覆盖
-- **AI 原生入口**：`pannext-cli` 与 `pannext-mcp` 共用同一套 40 项能力目录，与桌面 App 共享 DPAPI 凭据与设置；配套 `skills/pannext/SKILL.md`
+- **AI 原生入口**：`pannext-cli` 与 `pannext-mcp` 共用同一套 49 项能力目录，与桌面 App 共享 DPAPI 凭据与设置；配套 `skills/pannext/SKILL.md`。F16 在 Windows 上通过仅当前用户可访问的本机命名管道把 23 项任务/传输设置操作附着到运行中的 GUI 单一队列（其余能力不转发，见 [`docs/AI_NATIVE.md`](docs/AI_NATIVE.md) 第 7 节）
 
 ## 技术栈
 
@@ -115,7 +115,7 @@ src-tauri/target/release/pannext-cli.exe enqueue_upload --localPaths D:\report.d
 
 ### MCP 与 Skill
 
-MCP 客户端按[配置说明](#配置说明)接入后，先调用 `tools/list` 获取 40 个工具与参数 Schema，再按意图调用 `tools/call`。Skill 见 [`skills/pannext/SKILL.md`](skills/pannext/SKILL.md)，完整参数、退出码与错误映射见 [`docs/AI_NATIVE.md`](docs/AI_NATIVE.md)。
+MCP 客户端按[配置说明](#配置说明)接入后，先调用 `tools/list` 获取 49 个工具与参数 Schema，再按意图调用 `tools/call`；结果的 `_meta.mode` 标明当前是附着到 GUI 的 `attached` 还是独立进程的 `local`。Skill 见 [`skills/pannext/SKILL.md`](skills/pannext/SKILL.md)，完整参数、退出码、错误映射与 F16 附着边界见 [`docs/AI_NATIVE.md`](docs/AI_NATIVE.md)。
 
 ## 目录结构
 
@@ -157,7 +157,8 @@ MCP 客户端按[配置说明](#配置说明)接入后，先调用 `tools/list` 
 │   └── src/
 │       ├── lib.rs               # 插件、49 命令注册、托盘、事件与优雅退出回收
 │       ├── main.rs              # Tauri 桌面入口
-│       ├── ai/                  # AI 原生无头能力层（40 项能力目录、参数校验、CLI/MCP 共用）
+│       ├── ai/                  # AI 原生无头能力层（49 项能力目录、参数校验、CLI/MCP 共用）
+│       ├── queue_ipc.rs         # F16 队列 IPC：本机命名管道、协议校验/脱敏、附着探测与模式
 │       ├── bin/                 # pannext-cli.rs、pannext-mcp.rs 无头入口
 │       ├── state.rs             # AppState 装配与后台会话维护
 │       ├── protocol/            # 签名/加解密/登录提取/HTTP 客户端/认证流程
@@ -216,7 +217,7 @@ cd src-tauri && cargo build --bins && cd ..
 python scripts/test_ai_native.py --report target/ai_native_report.json
 ```
 
-脚本使用纯 Python 标准库与本地 HTTP 夹具，覆盖 40 项 CLI 能力、退出码矩阵、真实下载端到端、MCP 协议帧与 40 个工具调用、下载生命周期及 Skill 一致性，共 186 项断言。
+脚本使用纯 Python 标准库与本地 HTTP 夹具，覆盖 CLI 能力调用、退出码矩阵、真实下载端到端、MCP 协议帧与工具调用、下载生命周期及 Skill 一致性，共 186 项断言。
 
 ### 真实窗口 E2E（Playwright over CDP）
 
@@ -239,14 +240,14 @@ python tests/e2e/run_e2e.py \
 
 ## AI 原生用法（CLI / MCP / Skill）
 
-桌面 GUI 保持原样，同时提供无头入口，让 AI 助手用自然语言编排 40 项核心能力（与桌面 App 共享 DPAPI 凭据与设置）：
+桌面 GUI 的界面与命令契约保持原样，同时提供无头入口，让 AI 助手用自然语言编排 49 项核心能力（与桌面 App 共享 DPAPI 凭据与设置）。Windows 上若同一数据目录的桌面 GUI 正在运行，CLI/MCP 启动时会附着到 GUI 的单一任务队列；否则保持本进程独立执行：
 
 ```bash
 cd src-tauri && cargo build --release --bin pannext-cli --bin pannext-mcp && cd ..
 
 src-tauri/target/release/pannext-cli.exe --help                 # 用法与退出码
-src-tauri/target/release/pannext-cli.exe ops --compact          # 40 项能力及 JSON Schema（机器可读）
-src-tauri/target/release/pannext-cli.exe get_status --compact   # JSON 信封输出，0=成功
+src-tauri/target/release/pannext-cli.exe ops --compact          # 49 项能力及 JSON Schema（机器可读）
+src-tauri/target/release/pannext-cli.exe get_status --compact   # 本地模式示例（JSON 信封含 mode），0=成功
 ```
 
 MCP 客户端接入（stdio / MCP 2024-11-05，配置同[配置说明](#配置说明)）：
@@ -271,7 +272,7 @@ Skill 见 [`skills/pannext/SKILL.md`](skills/pannext/SKILL.md)（复制到 `%USE
 - 仅 `debug_assertions` 构建且进程设置了 `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS` 时才合并调试参数并为当次进程分配独立 WebView2 `data_directory`；Release 二进制编译期不含此逻辑。
 - 旧版 Python 客户端位于同级 `cmcc139/` 目录，保持不动；`~/.cmcc139.json` 只读导入、绝不覆盖，可随时回退。
 - **绝不写入开机自启**：不装 autostart 插件、不写 Run 注册表、不放 Startup 文件夹、不建计划任务；「关闭最小化到托盘」仅在手动运行期间生效，托盘「退出」会主动关闭 aria2 并退出进程。
-- CLI/MCP 与桌面 App 共享凭据与设置，但上传/下载任务队列在各自进程内，不跨进程同步；CLI 一次性进程默认同步等待下载完成。
+- **任务队列单一所有者（F16）**：Windows 下桌面 GUI 运行时，同一数据目录的 CLI/MCP 经本机命名管道（仅当前用户 DACL）附着，只转发 23 项既有 transfer/download 能力；附着方不创建队列写者、上传调度或 aria2。GUI 端点明确不存在时才走 `local` 独立进程模式；端点不确定、超时或断开时明确报错，绝不静默启动第二套引擎。模式在 CLI 调用 / MCP 进程启动时固定；非 Windows 未实现 Unix socket，仅本地独立执行。其余 26 项能力（包括 `get_status`）不在附着转发清单内，GUI 在线时会返回 `ERR_IPC_UNSUPPORTED`，不能在附着进程执行也不能通过 IPC 传凭据。完整协议、限制与测试见 [`docs/AI_NATIVE.md`](docs/AI_NATIVE.md) 第 7 节。
 
 ## 常见问题
 

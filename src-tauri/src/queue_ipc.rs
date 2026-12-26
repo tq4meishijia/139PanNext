@@ -33,6 +33,15 @@ const PING_OP: &str = "__ping";
 const SERVICE_NAME: &str = "139PanNext";
 const PIPE_PREFIX: &str = "139pannext-queue-v1-";
 
+/// 附着探测的三态结果。只有明确“端点不存在”才允许退回本进程任务所有者：
+/// 管道存在但繁忙/超时/响应异常时，GUI 可能仍持有任务队列，此时退回本地会制造第二个引擎。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum EndpointState {
+    Online,
+    Offline,
+    Indeterminate,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct WireRequest {
@@ -545,7 +554,7 @@ mod windows_transport {
             .map_err(|_| IpcClientError::new("ERR_IPC_TIMEOUT", "等待 GUI 队列 IPC 响应超时", 12))?
     }
 
-    pub async fn probe(data_dir: &std::path::Path) -> bool {
+    pub async fn probe_state(data_dir: &std::path::Path) -> EndpointState {
         let endpoint = pipe_endpoint(data_dir);
         let req = WireRequest {
             version: PROTOCOL_VERSION,
@@ -554,17 +563,33 @@ mod windows_transport {
             args: json!({}),
             timeout_ms: Some(1_000),
         };
-        let Ok(mut line) = serde_json::to_vec(&req) else { return false };
+        let Ok(mut line) = serde_json::to_vec(&req) else { return EndpointState::Indeterminate };
         line.push(b'\n');
-        match exchange(&endpoint, &line, Duration::from_millis(1_500)).await {
-            Ok(resp) if resp.ok && resp.request_id == Value::String(req.request_id) => resp
-                .data
-                .as_ref()
-                .and_then(|d| d.get("mode"))
-                .and_then(Value::as_str)
-                == Some("attached"),
-            _ => false,
-        }
+        let work = async {
+            let mut client = match open_client(&endpoint) {
+                Ok(client) => client,
+                // 只有端点明确不存在才是离线。忙、权限拒绝、其他系统错误都不能证明没有 GUI 所有者。
+                Err(e) if e.kind() == io::ErrorKind::NotFound => return EndpointState::Offline,
+                Err(_) => return EndpointState::Indeterminate,
+            };
+            if client.write_all(&line).await.is_err() || client.flush().await.is_err() {
+                return EndpointState::Indeterminate;
+            }
+            let Ok(frame) = read_frame(&mut client).await else { return EndpointState::Indeterminate };
+            let Ok(resp) = serde_json::from_slice::<WireResponse>(&frame) else { return EndpointState::Indeterminate };
+            let valid_ping = resp.version == PROTOCOL_VERSION
+                && resp.ok
+                && resp.request_id == Value::String(req.request_id)
+                && resp.data.as_ref().and_then(|d| d.get("mode")).and_then(Value::as_str) == Some("attached");
+            if valid_ping { EndpointState::Online } else { EndpointState::Indeterminate }
+        };
+        tokio::time::timeout(Duration::from_millis(1_500), work)
+            .await
+            .unwrap_or(EndpointState::Indeterminate)
+    }
+
+    pub async fn probe(data_dir: &std::path::Path) -> bool {
+        probe_state(data_dir).await == EndpointState::Online
     }
 
     pub async fn request(
@@ -626,7 +651,7 @@ mod windows_transport {
 }
 
 #[cfg(windows)]
-pub use windows_transport::{probe, request, start, QueueIpcServer};
+pub use windows_transport::{probe, probe_state, request, start, QueueIpcServer};
 
 #[cfg(not(windows))]
 pub struct QueueIpcServer;
@@ -647,6 +672,11 @@ pub fn start(_state: Arc<AppState>) -> Option<Arc<QueueIpcServer>> {
 #[cfg(not(windows))]
 pub async fn probe(_data_dir: &std::path::Path) -> bool {
     false
+}
+
+#[cfg(not(windows))]
+pub async fn probe_state(_data_dir: &std::path::Path) -> EndpointState {
+    EndpointState::Offline
 }
 
 #[cfg(not(windows))]
@@ -727,7 +757,7 @@ mod tests {
         assert!(resp.ok);
         assert_eq!(resp.data.unwrap()["mode"], "attached");
         let names: Vec<&str> = ai::catalog().iter().map(|s| s.name).collect();
-        assert_eq!(names.len(), 46, "must keep exactly 46 AI ops");
+        assert_eq!(names.len(), 49, "F16 is transport only; existing AI catalog must stay unchanged");
         for name in &names {
             let expected = ai::catalog().iter().find(|s| s.name == *name).is_some_and(|s| {
                 is_queue_ipc_op(name)
