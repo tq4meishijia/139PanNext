@@ -2,13 +2,26 @@
 
 中国移动云盘（139 云盘）Windows 桌面客户端重写版：**Tauri 2 + 全 Rust 协议核心 + Vue 3 现代桌面 UI**，运行时彻底去除 Python（Python 仅用于协议测试向量生成与 Playwright E2E 测试脚本）；同时提供无头 CLI 与 MCP Server，供 AI 助手编排 49 项核心能力。
 
-> 版本：`0.2.0`（内部四位记法 `0.2.0.0`）。`v0.1.0` tag 指向 `742834a`（桌面版 v0.1.0 验收基线）；`v0.2.0` 对应本次 AI 原生能力改造与文档完善。49 个 Tauri handler 与 Vue 前端保持原契约不变；F16 只在桌面主进程增加队列 IPC 服务、启动/退出接线及 CLI/MCP 的附着模式。
+> 版本：`0.2.0`（内部四位记法 `0.2.0.0`）。`v0.1.0` tag 指向 `742834a`（桌面版 v0.1.0 验收基线）；`v0.2.0` 对应 AI 原生能力改造。本轮在该基线上完成了可行性评估 A/B 级的 15 项功能（回收站、队列持久化、打包下载、系统通知、全局搜索、分享管理、多账号、自动更新、应用内预览、本机收藏标签、跨进程队列、悬浮窗、多标签、防休眠、缩略图缓存与剪贴板截图上传），实现范围、验证结果与限制见[功能实现交付报告](docs/功能实现交付报告.md)。
 
 ## 核心特性
 
 - **完整云盘工作台**：五个存储域（personal_new / personal / family / group / share）浏览、新建文件夹、重命名、移动/复制、批量移入回收站、获取临时直链、分享链接读取
 - **五种登录入口**：内嵌 WebView2 窗口登录（推荐）、外部浏览器 CDP 兜底、Authorization 导入、账号密码（含短信风控）、邮箱 Cookie 快登；另支持旧版 `~/.cmcc139.json` 只读一键导入
 - **多账号管理与切换（F07）**：每个账号独立的 DPAPI 密文凭据与域上下文覆盖（授权、mail cookies、user_domain_id、domain/cloud_id 等），旧单账号 `credential.bin` 启动时自动迁移；顶栏账号菜单列出脱敏账号、当前标记、切换、添加其他账号（仍走官方登录流程）与二次确认移除；退出登录只移除当前账号，其他已保存账号保留。切换会重建客户端并清空目录/额度/路由/分享缓存；为避免串号，存在未完成上传（含暂停/失败/取消待清理）或未完成下载（含已暂停）时拒绝切换并给出可操作错误。详见 [`docs/MULTI_ACCOUNT.md`](docs/MULTI_ACCOUNT.md)
+- **回收站（F01）**：仅 `personal_new` 域支持回收站列表、还原、彻底删除与清空；后端同步等待服务端异步任务并返回批次结果，永久删除与清空需二次确认。AI 侧新增 `recycle_*` 能力。
+- **传输队列持久化与恢复（F02）**：上传/下载任务、进度与历史写入应用数据目录的 `transfer_queue.json`（原子替换、跨进程锁、损坏备份重建）；重启后中断的上传重新排队，未完成下载按持久化元数据重新交给 aria2 续传，已完成历史保留。详见 [`docs/QUEUE_PERSISTENCE.md`](docs/QUEUE_PERSISTENCE.md)
+- **文件夹打包下载（F03）**：向官方 `archiveFiles` 申请服务端 ZIP 打包，异步任务轮询（1 秒间隔、总超时 300 秒）拿到直链后进入 aria2 下载队列；下载页显示打包进度，失败可按来源信息重新申请。接口字段来自官方前端静态代码，未在发布包中做真实大目录验收。
+- **传输通知与任务栏进度（F04）**：上传/下载进入完成或失败终态时发送系统通知，同一批终态合并、限制频率，通知只含文件名与结果，权限被拒不影响传输；任务栏进度同时反映上传与下载活动。
+- **全盘关键词搜索（F05）**：调用服务端搜索接口跨目录分页检索并展示路径；类型筛选只过滤当前页，未宣称支持时间/大小筛选或文件内容检索。
+- **我的分享管理（F06）**：支持创建分享（`personal_new`、1–50 项、永久/7 天/1 天、自动或无提取码）、列出我发出/收到的分享、取消分享（1–50 条，逐项汇总部分失败）；不包含他人分享转存。链接与提取码属于敏感信息，不写入日志。
+- **自动更新（F08）**：设置中手动检查更新，仅接受 HTTPS 更新清单与 Minisign 签名校验，支持下载、安装与重启。当前仓库故意留空公钥与更新地址，界面显示“更新服务未配置”，后端返回 `ERR_UPDATE_NOT_CONFIGURED`；上线前需按 [`docs/release/AUTO_UPDATER.md`](docs/release/AUTO_UPDATER.md) 配置密钥、清单与发布流程。
+- **应用内预览（F11）**：图片、音频、视频、PDF 走受信任域名的临时直链预览，文本/代码最多读取 512 KB；校验地址白名单与大小上限（图片 64 MB、PDF 256 MB、媒体 2 GB），Office 等类型只提示暂不支持并提供下载入口。
+- **本机收藏与标签（F13）**：星标、收藏、标签的新增/编辑/删除/筛选，保存在本机 `favorites.json`（按账号与域隔离、原子写入、损坏备份），不写云端、不跨设备同步；云端返回的星标/标签仅只读展示。模块边界见 `src-tauri/src/features/favorites_store.rs` 头部说明。
+- **桌面悬浮窗（F18）**：独立小窗汇总传输任务进度与状态，可在主界面开关；使用受限的独立窗口权限，关闭悬浮窗不影响主窗口最小化到托盘。
+- **多标签与跨窗口拖拽（F20）**：每个窗口维护独立标签工作区，可新建、切换、重排标签；支持把文件拖到同一应用的另一窗口完成内部操作，跨窗口拖拽使用应用内协调，不是系统文件管理器集成。
+- **传输防休眠（F21）**：开启开关且有活动上传或下载时调用 Windows `SetThreadExecutionState` 阻止空闲睡眠/休眠，不要求屏幕常亮、不改电源计划或注册表；全部暂停/完成/取消后恢复。
+- **缩略图缓存与剪贴板截图上传（F22）**：图片缩略图落盘缓存（默认上限 256 MB、TTL 30 天、命中刷新 LRU、原子写入、魔数校验、同键并发去重）；可读取剪贴板图片，校验为有效 PNG 且不超过 32 MB 后以自动命名写入应用临时目录并进入统一上传队列。模块细节见 `src-tauri/src/features/thumbnail_cache.rs` 与 `src-tauri/src/features/clipboard_upload.rs`。
 - **内建下载引擎**：官方 aria2 1.37.0 sidecar，独立「下载管理」页（名称/进度/速度/状态/大小，云盘文件与手动 URL 添加、暂停/恢复/移除/失败换链重试），移除任务永不删除本地文件
 - **传输设置热生效**：下载并发（1–32）与上传并发（1–16）分开设置、立即生效并持久化；默认下载目录支持查看、修改、写探针与剩余空间校验
 - **凭据安全**：Windows DPAPI 加密落盘；密码与短信验证码仅驻内存；旧版明文配置只读不覆盖
@@ -90,8 +103,8 @@ MCP 客户端接入示例（把 `<项目路径>` 替换为实际绝对路径）�
 | `npm run test` | 前端 Vitest 单元测试（48 项） |
 | `npm run build` | `ensure-aria2` 校验 + `vue-tsc` 类型检查 + `vite build` |
 | `npm run tauri build` | 构建 Release 主程序与 NSIS 安装包 |
-| `cd src-tauri && cargo test --all-targets` | Rust 单元/集成测试（38 项，含 AI 原生 8 项） |
-| `python scripts/test_ai_native.py` | CLI/MCP/Skill 全量回归（186 项，需先 `cargo build --bins`） |
+| `cd src-tauri && cargo test --all-targets` | Rust 单元/集成测试（当前 19 个测试目标、418 项用例） |
+| `python scripts/test_ai_native.py` | CLI/MCP/Skill 全量回归（209 项，需先 `cargo build --bins`） |
 | `python scripts/verify_vectors.py` | 218 条协议向量结构自检 |
 | `source scripts/rust-env-xwin.sh` | 无 Visual Studio 时加载本机免 VS 编译环境变量（Git Bash） |
 
@@ -141,7 +154,7 @@ MCP 客户端按[配置说明](#配置说明)接入后，先调用 `tools/list` 
 │   ├── gen_vectors.py           # 从旧版 Python 金标准生成协议测试向量
 │   ├── verify_vectors.py        # 协议向量结构与 Rust 输出对拍
 │   ├── rust-env-xwin.sh         # 本机免 VS 编译环境变量脚本
-│   └── test_ai_native.py        # AI 原生能力全量回归（186 项）
+│   └── test_ai_native.py        # AI 原生能力全量回归（209 项）
 ├── src/                         # Vue 3 桌面 UI
 │   ├── api/                     # 全部 Tauri invoke 封装（49 命令）
 │   ├── stores/                  # 基于 reactive/ref 的模块级状态单例 + *.spec.ts
@@ -188,7 +201,7 @@ npm run test                 # 前端 vitest 单元测试
 npm run build                # ensure-aria2 SHA256 校验 + vue-tsc 类型检查 + vite 生产构建
 npm run tauri dev            # 开发态启动桌面窗口
 
-# Rust 单元/集成测试（38 项）
+# Rust 单元/集成测试（当前 19 个测试目标、418 项用例）
 cd src-tauri && cargo test --all-targets && cd ..
 
 # 协议向量对拍（生成 target/vector_results.json 后与 Python 参考实现逐条比对）
@@ -220,7 +233,7 @@ cd src-tauri && cargo build --bins && cd ..
 python scripts/test_ai_native.py --report target/ai_native_report.json
 ```
 
-脚本使用纯 Python 标准库与本地 HTTP 夹具，覆盖 CLI 能力调用、退出码矩阵、真实下载端到端、MCP 协议帧与工具调用、下载生命周期及 Skill 一致性，共 186 项断言。
+脚本使用纯 Python 标准库与本地 HTTP 夹具，覆盖 49 项 CLI 能力、退出码矩阵、真实下载端到端、MCP 协议帧与工具调用、下载生命周期及 Skill 一致性，共 209 项断言。
 
 ### 真实窗口 E2E（Playwright over CDP）
 
@@ -316,6 +329,8 @@ MSYS 把独立参数 `/` 改写成 Git 目录。设置 `MSYS_NO_PATHCONV=1`，�
 - 前后端命令/事件/权限冻结契约：[`docs/IPC_CONTRACT.md`](docs/IPC_CONTRACT.md)
 - AI 原生能力（CLI/MCP/Skill）接入说明：[`docs/AI_NATIVE.md`](docs/AI_NATIVE.md)
 - 多账号存储、切换与队列安全边界：[`docs/MULTI_ACCOUNT.md`](docs/MULTI_ACCOUNT.md)
+- 本轮功能实现范围、验证记录与限制：[`docs/功能实现交付报告.md`](docs/功能实现交付报告.md)
+- 自动更新发布配置与运营清单：[`docs/release/AUTO_UPDATER.md`](docs/release/AUTO_UPDATER.md)
 - AI Skill：[`skills/pannext/SKILL.md`](skills/pannext/SKILL.md)
 - 视觉与交互设计规范：[`DESIGN.md`](DESIGN.md)
 - 决策记录与版本纪律：[`DECISIONS.md`](DECISIONS.md)

@@ -45,7 +45,7 @@
 ### 已知限制（请如实看待）
 
 1. **仅进程内强制**：冲突检查读取的是当前进程的 `UploadManager` / `Aria2Manager` 内存任务。桌面 App 的切换受完整保护；但另一个长驻进程（如 MCP 服务）中正在进行的任务不在本进程视野内，无法被本进程拒绝。跨进程只靠 `account_key` 标记、索引 current 与 `.lock` 做尽力而为的一致性，不构成强隔离。
-2. **CLI / MCP 默认使用当前账号**：CLI 每次为新进程，启动时按索引 current 装载账号，因此跟随在桌面 App 中切换后的当前账号；长驻 MCP 进程只在启动时装载一次，不会自动热切换到别的进程后来修改的 current，需要重启或重新登录才生效。本次未给 46 个 AI 能力新增 `--account` 参数，能力名称保持不变。
+2. **CLI / MCP 默认使用当前账号**：CLI 每次为新进程，启动时按索引 current 装载账号，因此跟随在桌面 App 中切换后的当前账号；长驻 MCP 进程只在启动时装载一次，不会自动热切换到别的进程后来修改的 current，需要重启或重新登录才生效。本次未给 49 个 AI 能力新增 `--account` 参数，能力名称保持不变。
 3. **没有按账号分队列**：切换前必须让队列处于“无未完成项”状态；已完成的上传历史与已完成的下载历史保留在本地队列文件中，不参与校验。
 4. **移除当前账号的回退**：删除前选取其他账号中最近使用/更新的、可解密且仍有授权的一个，删除当前账号后自动切换过去；没有可用回退账号则进入未登录态并清空全部内存缓存。删除其他账号不影响当前会话。
 
@@ -61,7 +61,7 @@ Rust（`src-tauri/src/commands/session.rs`，已在 `lib.rs` 注册）：
 
 `AppStatus` 新增 `accounts` 与 `currentAccountKey`（序列化驼峰）。`get_status`、`switch_account`、`remove_account` 返回值都带最新账号列表；前端 `authApi.listAccounts / switchAccount / removeAccount` 与 `useAuthStore` 的 `switchAccount(key)`、`removeAccount(key)`、`accounts`、`currentAccountKey` 封装了这些调用与错误展示。
 
-AI 侧：`refresh_session` 只把轮换后的授权写回当前账号自己的密文凭据（`persist_client_to_current_account`），不会写回旧单账号文件；`login_with_authorization` 保存/切入凭据对应账号并受登录中与未完成任务检查约束；`logout` 只退出并移除当前账号，其他已保存账号保留。能力总数与名称不变（46 项）。
+AI 侧：`refresh_session` 只把轮换后的授权写回当前账号自己的密文凭据（`persist_client_to_current_account`），不会写回旧单账号文件；`login_with_authorization` 保存/切入凭据对应账号并受登录中与未完成任务检查约束；`logout` 只退出并移除当前账号，其他已保存账号保留。能力总数与名称不变（49 项）。
 
 ## 6. 测试覆盖
 
