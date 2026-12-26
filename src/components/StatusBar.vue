@@ -7,6 +7,7 @@ import { useDownloadStore } from '../stores/downloads';
 import { useTransferStore } from '../stores/transfers';
 import { authApi } from '../api/auth';
 import { summarizeTransferProgress } from '../utils/transferProgress';
+import PreventSleepIndicator from '../features/prevent-sleep/PreventSleepIndicator.vue';
 import pkg from '../../package.json';
 
 const ui = useUiStore();
@@ -60,6 +61,7 @@ const transferSummary = computed(() =>
       </template>
     </div>
     <div class="sb-right">
+      <PreventSleepIndicator />
       <button type="button" class="sb-login-btn" @click="auth.openLoginDialog()">
         <span class="sb-dot" :class="{ online: auth.loggedIn.value }" />
         <span>{{ auth.loggedIn.value ? `已登录 ${auth.accountMasked.value}` : '未登录' }}</span>

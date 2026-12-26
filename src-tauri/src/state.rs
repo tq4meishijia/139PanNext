@@ -10,13 +10,14 @@ use crate::credential::{
     delete_credential_at, load_credential_from, save_credential_to, StoredCredential, CREDENTIAL_FILENAME,
 };
 use crate::features::notifications::NotificationService;
+use crate::features::prevent_sleep::{PreventSleepController, PreventSleepStatus};
 use crate::login::LoginManager;
 use crate::path_utils::validate_dir_common;
 use crate::protocol::client::{CmccClient, HttpClients, SessionData};
 use crate::protocol::sign::{auth_account, auth_expiry_ms};
 use crate::settings::{load_settings_with_status, save_settings, PersistedSettings};
 use crate::transfer::UploadManager;
-use crate::types::{AppStatus, TransferSettings};
+use crate::types::{AppStatus, DownloadEngineState, TransferSettings};
 
 pub struct AppState {
     pub app_data_dir: PathBuf,
@@ -32,6 +33,8 @@ pub struct AppState {
     pub aria2: Arc<Aria2Manager>,
     /// 上传/下载终态通知的状态机与节流器（后台轮询每秒驱动）。
     pub notifications: Arc<NotificationService>,
+    /// F21：传输期间阻止系统空闲休眠（专用管理线程 + 可注入后端）。
+    pub prevent_sleep: Arc<PreventSleepController>,
 }
 
 impl AppState {
@@ -71,6 +74,7 @@ impl AppState {
         let login = Arc::new(LoginManager::new(client.clone()));
         let uploads = UploadManager::new(client.clone(), persisted.transfer_settings());
         let aria2 = Arc::new(Aria2Manager::new());
+        let prevent_sleep = PreventSleepController::new(persisted.prevent_sleep);
         let aria2_weak = Arc::downgrade(&aria2);
         // 后台预热 aria2 时通过全局弱引用注册（AppState 在 install_app 中触发 start）
 
@@ -86,6 +90,7 @@ impl AppState {
             uploads,
             aria2,
             notifications: Arc::new(NotificationService::new()),
+            prevent_sleep,
         });
         let _ = aria2_weak;
         state
@@ -104,6 +109,7 @@ impl AppState {
         });
         self.login.set_base_client(self.client());
         self.uploads.spawn_scheduler();
+        self.prevent_sleep.attach_app(app.clone());
 
         // 预热 aria2（不阻塞 setup，失败仅更新引擎状态，不影响文件浏览）
         let aria2 = self.aria2.clone();
@@ -135,6 +141,8 @@ impl AppState {
                     &mut last_taskbar,
                     &mut last_tooltip,
                 );
+                // F21：每秒按真实任务/引擎状态对账一次（UI 未打开也生效）。
+                st.sync_prevent_sleep();
             }
         });
     }
@@ -249,6 +257,34 @@ impl AppState {
         let effective = merged.transfer_settings();
         self.uploads.update_settings(&effective);
         Ok(effective)
+    }
+
+    /// F21：按当前真实任务与引擎状态立即对账一次，返回最新可观测状态（只读查询命令复用）。
+    pub fn sync_prevent_sleep(&self) -> PreventSleepStatus {
+        let uploads = self.uploads.list();
+        let downloads = self.aria2.tasks.lock().clone();
+        let engine_running = self.aria2.get_status().state == DownloadEngineState::Running;
+        self.prevent_sleep.reconcile(&uploads, &downloads, engine_running)
+    }
+
+    /// F21：当前生效的「传输时阻止休眠」开关值。
+    pub fn prevent_sleep_enabled(&self) -> bool {
+        self.prevent_sleep.enabled()
+    }
+
+    /// F21：持久化开关（写盘失败回滚内存值并返回 ERR_），随后立即对账一次。
+    pub fn set_prevent_sleep_enabled(&self, enabled: bool) -> Result<PreventSleepStatus, String> {
+        {
+            let mut s = self.settings.lock();
+            let previous = s.prevent_sleep;
+            s.prevent_sleep = enabled;
+            if let Err(err) = save_settings(&self.settings_path, &s) {
+                s.prevent_sleep = previous;
+                return Err(err);
+            }
+        }
+        self.prevent_sleep.set_enabled(enabled);
+        Ok(self.sync_prevent_sleep())
     }
 }
 

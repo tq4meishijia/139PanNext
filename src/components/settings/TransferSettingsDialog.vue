@@ -12,6 +12,7 @@ import { pickDirectory } from '../../api/client';
 import { formatGb } from '../../utils/format';
 import { validateConcurrency } from '../../utils/downloadMeta';
 import { parseIpcError } from '../../utils/error';
+import PreventSleepSetting from '../../features/prevent-sleep/PreventSleepSetting.vue';
 import type { TransferSettings } from '../../types/api';
 
 const props = defineProps<{ open: boolean }>();
@@ -354,6 +355,7 @@ async function save() {
           data-testid="notify-permission-hint"
         >{{ notifyHint }}</p>
       </section>
+      <PreventSleepSetting />
 
       <div v-if="confirmDiscard" class="discard-bar" role="alert">
         <span>有未保存的更改，确定放弃并关闭吗？</span>

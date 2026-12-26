@@ -1,7 +1,8 @@
 //! F04：上传/下载完成通知与任务栏进度聚合。
+//! F21：传输期间阻止系统空闲休眠。
 //!
-//! 两个子模块都把「何时触发 / 显示什么」的纯逻辑与实际 Tauri 调用分开，
-//! 便于单元测试与在真实运行时中保持最小副作用。
+//! 子模块都把纯逻辑与实际平台/Tauri 调用分开，便于单元测试。
 
 pub mod notifications;
+pub mod prevent_sleep;
 pub mod taskbar_progress;
