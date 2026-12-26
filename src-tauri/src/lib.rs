@@ -80,6 +80,7 @@ pub fn run() {
             commands::files::move_items,
             commands::files::remove_items,
             commands::files::get_download_url,
+            commands::preview::get_preview,
             commands::files::share_list,
             commands::files::share_download_url,
             commands::transfer::enqueue_upload,

@@ -21,7 +21,7 @@ description: 通过 139PanNext CLI 或 MCP 管理中国移动云盘（139 云盘
 ## 核心工作流
 
 1. **确认登录态**：先 `get_status`（只读）。若 `loggedIn=false`，优先 `import_legacy_config`（只读导入 `~/.cmcc139.json`，不覆盖原文件），失败再请用户提供 Authorization 并调用 `login_with_authorization`。不要在对话中回显凭据。
-2. **发现能力（MCP 通道）**：首次调用 `tools/list` 获取 40 个工具的 `inputSchema`；CLI 通道用 `pannext-cli ops` 或 `pannext-cli help <能力名>`。
+2. **发现能力（MCP 通道）**：首次调用 `tools/list` 获取 41 个工具的 `inputSchema`；CLI 通道用 `pannext-cli ops` 或 `pannext-cli help <能力名>`。
 3. **只读探查**：写操作前先 `list_dir` 定位目标路径/`folderId`、确认 `isDir` 与 `domain`；下载前用 `validate_download_dir` 校验本地目录。
 4. **编排执行**：严格按 `inputSchema` 传参；破坏性操作（删除、移动、取消/移除任务）先向用户复述目标并确认；批量操作返回 `BatchOpResult`，需检查 `failed` 数组而不是只看 HTTP 成功。
 5. **结果核验**：写操作后用对应只读工具复核（`list_dir` / `list_downloads` / `list_transfers` / `get_status`）。
@@ -38,7 +38,7 @@ description: 通过 139PanNext CLI 或 MCP 管理中国移动云盘（139 云盘
 **能力分组速查**（仓库内 `docs/AI_NATIVE.md` 有完整参数表）：
 - `session`：`get_status` `get_quota` `refresh_session` `login_with_authorization` `import_legacy_config` `logout`
 - `diagnostics`：`app_version` `get_app_paths` `get_security_info`
-- `files`：`list_dir` `create_folder` `rename_item` `move_items` `remove_items` `get_download_url` `share_list` `share_download_url`
+- `files`：`list_dir` `create_folder` `rename_item` `move_items` `remove_items` `get_download_url` `get_preview` `share_list` `share_download_url`
 - `transfer`：`enqueue_upload` `list_transfers` `pause_transfer` `resume_transfer` `cancel_transfer` `retry_transfer` `clear_completed_transfers` `get_transfer_settings` `set_transfer_settings`
 - `download`：`add_cloud_downloads` `add_url_downloads` `list_downloads` `pause_download` `resume_download` `remove_download` `retry_download` `pause_all_downloads` `resume_all_downloads` `restart_aria2_engine` `get_download_engine_status` `get_download_dir` `validate_download_dir` `set_download_dir`
 
@@ -48,6 +48,7 @@ description: 通过 139PanNext CLI 或 MCP 管理中国移动云盘（139 云盘
 - `domain` 仅允许 `personal_new` / `personal` / `family` / `group` / `share`；家庭/群组需配 `cloudId`，分享需配 `linkId`。
 - `list_dir` 中 `folderId` 优先于 `path`；`path` 默认为 `/`。
 - `get_download_url`：`remotePath` 与 `item` 二选一；`share_download_url` 需 `linkId` + `coId`。
+- `get_preview`（只读）：`remotePath` 与 `item` 二选一；图片/音频/视频/PDF 返回临时预览直链（`mode=url`），文本/代码返回最多 512KB 文本（`mode=text`，超限 `truncated=true`），Office/WPS 与未知类型返回 `mode=none` + `reason`（需下载后用本地应用打开）。临时直链与文本勿写入日志或转发他人。
 - `move_items` 需 `srcPaths`（数组）、`dstDir`、`copy`（布尔）；`remove_items` 需 `paths`（数组），仅 `personal_new` 域支持。
 - `add_url_downloads` 仅接受 `http://` / `https://`；`add_cloud_downloads` 的 `items` 与 `remotePaths` 至少给一个，且不能对目录取直链；两者均支持 `wait`（布尔）与 `timeoutMs`（默认 60000），CLI 未指定 `wait` 时默认 true。
 - `remove_download` 只删任务，**永不删除本地文件**。

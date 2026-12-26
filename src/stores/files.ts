@@ -9,6 +9,7 @@ import type {
 import { cloudApi } from '../api/cloud';
 import { downloadsApi } from '../api/downloads';
 import { transfersApi } from '../api/transfers';
+import { usePreviewStore } from './preview';
 import { parseIpcError, type ParsedIpcError } from '../utils/error';
 import { currentCrumb, sliceCrumbsTo, type Crumb } from '../utils/breadcrumb';
 import {
@@ -276,20 +277,22 @@ export function useFilesStore() {
   }
 
   async function openItem(item: FileItem): Promise<void> {
-    if (isShareView.value) {
-      if (item.isDir) await openShareDir(item);
+    if (!item.isDir) {
+      // 文件默认打开应用内预览；不可预览的类型在查看器内给出说明与下载入口（见 components/preview）。
+      const preview = usePreviewStore();
+      preview.open(item, isShareView.value ? 'share' : state.domain);
       return;
     }
-    if (item.isDir) {
-      const nextPath = item.path && item.path.startsWith('/') && item.path.endsWith(item.name)
-        ? item.path
-        : joinRemotePath(currentPath.value, item.name);
-      state.crumbs = [...state.crumbs, { name: item.name, path: nextPath, folderId: item.id }];
-      recordHistory();
-      await refresh();
-    } else {
-      await downloadFiles([item]);
+    if (isShareView.value) {
+      await openShareDir(item);
+      return;
     }
+    const nextPath = item.path && item.path.startsWith('/') && item.path.endsWith(item.name)
+      ? item.path
+      : joinRemotePath(currentPath.value, item.name);
+    state.crumbs = [...state.crumbs, { name: item.name, path: nextPath, folderId: item.id }];
+    recordHistory();
+    await refresh();
   }
 
   async function openBreadcrumb(index: number): Promise<void> {

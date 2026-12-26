@@ -9,6 +9,7 @@ import { useFilesStore } from './stores/files';
 import { useDownloadStore } from './stores/downloads';
 import { useTransferStore } from './stores/transfers';
 import { useSettingsStore } from './stores/settings';
+import { usePreviewStore } from './stores/preview';
 import { listenSafe, pickUploadFiles } from './api/client';
 
 import TopToolbar from './components/topbar/TopToolbar.vue';
@@ -28,6 +29,7 @@ import DownloadConfirmDialog from './components/modals/DownloadConfirmDialog.vue
 import ContextMenu from './components/file/ContextMenu.vue';
 import ToastHost from './components/common/ToastHost.vue';
 import DropUploadOverlay from './components/common/DropUploadOverlay.vue';
+import FilePreviewViewer from './components/preview/FilePreviewViewer.vue';
 
 const ui = useUiStore();
 const auth = useAuthStore();
@@ -35,6 +37,7 @@ const files = useFilesStore();
 const downloads = useDownloadStore();
 const transfers = useTransferStore();
 const settings = useSettingsStore();
+const preview = usePreviewStore();
 
 const dragActive = ref(false);
 const mkdirBusy = ref(false);
@@ -102,7 +105,8 @@ function anyModalOpen(): boolean {
       files.state.moveCopyMode ||
       files.state.deleteOpen ||
       files.state.downloadConfirmOpen ||
-      files.state.directLink.open,
+      files.state.directLink.open ||
+      preview.state.open,
   );
 }
 
@@ -276,6 +280,7 @@ onBeforeUnmount(() => {
     />
 
     <ContextMenu />
+    <FilePreviewViewer />
     <ToastHost />
     <DropUploadOverlay
       :active="dragActive"
