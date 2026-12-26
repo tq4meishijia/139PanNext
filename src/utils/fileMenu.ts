@@ -3,6 +3,7 @@ import type { MenuItemDef } from '../stores/ui';
 import { useFilesStore } from '../stores/files';
 import { useUiStore } from '../stores/ui';
 import { pickUploadFiles } from '../api/client';
+import { usePreviewStore } from '../stores/preview';
 
 export function effectiveSelection(item: FileItem): FileItem[] {
   const files = useFilesStore();
@@ -20,7 +21,15 @@ export function runItemAction(action: string, item: FileItem): void {
   const files = useFilesStore();
   const ui = useUiStore();
   if (action === 'open') {
+    if (!item.isDir) {
+      usePreviewStore().open(item, files.isShareView.value ? 'share' : files.state.domain);
+      return;
+    }
     void files.openItem(item);
+    return;
+  }
+  if (action === 'preview') {
+    if (!item.isDir) usePreviewStore().open(item, files.isShareView.value ? 'share' : files.state.domain);
     return;
   }
   const targets = effectiveSelection(item);
@@ -85,12 +94,21 @@ export function buildItemMenu(item: FileItem): MenuItemDef[] {
   if (multi) items.push({ id: 'header-sel', label: `已选 ${targets.length} 项`, header: true });
 
   if (!multi) {
-    items.push({
-      id: 'open',
-      label: '打开',
-      bold: true,
-      onSelect: () => runItemAction('open', item),
-    });
+    if (item.isDir) {
+      items.push({
+        id: 'open',
+        label: '打开',
+        bold: true,
+        onSelect: () => runItemAction('open', item),
+      });
+    } else {
+      items.push({
+        id: 'preview',
+        label: '预览',
+        bold: true,
+        onSelect: () => runItemAction('preview', item),
+      });
+    }
   }
 
   items.push({

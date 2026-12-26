@@ -93,6 +93,11 @@ const OPS: &[OpSpec] = &[
         p!("item", "object", false, "FileItem 对象，与 remotePath 二选一"),
         p!("domain", "string", false, "存储域"),
     ] },
+    OpSpec { name: "get_preview", group: "files", description: "获取文件的应用内预览信息（不修改云端文件）：图片/音频/视频/PDF 返回临时预览直链，文本/代码由后端抓取最多 512KB 只读文本（超限截断，UTF-8 lossy 解码并拒绝二进制内容），Office/WPS 与未知类型返回不支持原因", read_only: true, params: &[
+        p!("remotePath", "string", false, "云端文件路径，与 item 二选一"),
+        p!("item", "object", false, "FileItem 对象，与 remotePath 二选一"),
+        p!("domain", "string", false, "存储域"),
+    ] },
     OpSpec { name: "share_list", group: "files", description: "列出分享链接内的文件", read_only: true, params: &[
         p!("linkId", "string", true, "分享链接 ID"),
         p!("password", "string", false, "提取码"),
@@ -535,6 +540,15 @@ impl AiContext {
                     return Err("ERR_API:请提供 remotePath 或 item 参数".into());
                 };
                 ok(client.download_url_for(&target_item, &eff_domain).await.map_err(to_ipc_err)?)
+            }
+            "get_preview" => {
+                let domain = opt_s(a, "domain").filter(|x| !x.is_empty());
+                let target_item = if let Some(it) = obj(a, "item") {
+                    serde_json::from_value::<FileItem>(it).map_err(|e| format!("ERR_PARAM:item 不是合法的 FileItem：{e}"))?
+                } else {
+                    crate::commands::preview::resolve_preview_target(st, None, opt_s(a, "remotePath").as_deref()).await?
+                };
+                ok(crate::commands::preview::preview_for_item(st, &target_item, domain.as_deref()).await?)
             }
             "share_list" => {
                 let lid = s(a, "linkId");
