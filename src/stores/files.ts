@@ -131,6 +131,121 @@ const state = reactive<FilesState>({
 let seq = 0;
 let shareSeq = 0;
 
+/**
+ * F20 多标签：一个标签页的文件工作区快照（不含进行中的请求/loading/弹窗等瞬态）。
+ * 目录、面包屑、域、账号域内配额、列表、筛选/排序/选择、分享上下文与目录树缓存。
+ */
+export interface FilesWorkspaceSnapshot {
+  domain: StorageDomain;
+  cloudId: string;
+  crumbs: Crumb[];
+  history: { domain: StorageDomain; cloudId: string; crumbs: Crumb[] }[];
+  historyIndex: number;
+  items: FileItem[];
+  hasLoaded: boolean;
+  quota: Quota | null;
+  error: ParsedIpcError | null;
+  selectedIds: string[];
+  anchorId: string | null;
+  sortKey: SortKey;
+  sortDir: SortDir;
+  searchQuery: string;
+  treeCache: Record<string, FileItem[]>;
+  treeExpanded: string[];
+  share: {
+    input: string;
+    passwordInput: string;
+    linkId: string;
+    password: string;
+    needPassword: boolean;
+    error: string;
+    hint: string;
+    submitted: boolean;
+    crumbs: Crumb[];
+    items: FileItem[];
+  };
+}
+
+/** 采集当前活动标签页的工作区（深拷贝，避免后续响应/选择改动污染快照）。 */
+export function captureFilesWorkspace(): FilesWorkspaceSnapshot {
+  const raw: FilesWorkspaceSnapshot = {
+    domain: state.domain,
+    cloudId: state.cloudId,
+    crumbs: state.crumbs,
+    history: state.history,
+    historyIndex: state.historyIndex,
+    items: state.items,
+    hasLoaded: state.hasLoaded,
+    quota: state.quota,
+    error: state.error,
+    selectedIds: state.selectedIds,
+    anchorId: state.anchorId,
+    sortKey: state.sortKey,
+    sortDir: state.sortDir,
+    searchQuery: state.searchQuery,
+    treeCache: state.treeCache,
+    treeExpanded: state.treeExpanded,
+    share: {
+      input: state.share.input,
+      passwordInput: state.share.passwordInput,
+      linkId: state.share.linkId,
+      password: state.share.password,
+      needPassword: state.share.needPassword,
+      error: state.share.error,
+      hint: state.share.hint,
+      submitted: state.share.submitted,
+      crumbs: state.share.crumbs,
+      items: state.share.items,
+    },
+  };
+  return JSON.parse(JSON.stringify(raw)) as FilesWorkspaceSnapshot;
+}
+
+/**
+ * 切换标签前作废旧请求：递增列表/分享序号，旧响应即使晚到也会在同一处被丢弃，
+ * 不会写入新标签的目录/列表/loading；同时复位 loading 标志。
+ */
+export function invalidateFilesRequests(): void {
+  seq += 1;
+  shareSeq += 1;
+  state.loading = false;
+  state.share.loading = false;
+}
+
+/** 把快照恢复为活动标签页的工作区；所有弹窗/重命名/loading 等瞬态一律复位。 */
+export function restoreFilesWorkspace(snap: FilesWorkspaceSnapshot): void {
+  const s = JSON.parse(JSON.stringify(snap)) as FilesWorkspaceSnapshot;
+  state.domain = s.domain;
+  state.cloudId = s.cloudId;
+  state.crumbs = s.crumbs;
+  state.history = s.history;
+  state.historyIndex = s.historyIndex;
+  state.items = s.items;
+  state.hasLoaded = s.hasLoaded;
+  state.quota = s.quota;
+  state.error = s.error;
+  state.selectedIds = s.selectedIds;
+  state.anchorId = s.anchorId;
+  state.sortKey = s.sortKey;
+  state.sortDir = s.sortDir;
+  state.searchQuery = s.searchQuery;
+  state.treeCache = s.treeCache;
+  state.treeExpanded = s.treeExpanded;
+  state.treeLoading = [];
+  state.treeErrors = [];
+  state.share = { ...s.share, loading: false };
+  // 瞬态 UI 状态不跨标签保留。
+  state.loading = false;
+  state.renamingId = null;
+  state.mkdirOpen = false;
+  state.moveCopyMode = null;
+  state.deleteItems = [];
+  state.deleteOpen = false;
+  state.downloadConfirmItems = [];
+  state.downloadConfirmOpen = false;
+  state.directLink = { open: false, fileName: '', url: '', error: '' };
+}
+
 export function useFilesStore() {
   const ui = useUiStore();
   const auth = useAuthStore();

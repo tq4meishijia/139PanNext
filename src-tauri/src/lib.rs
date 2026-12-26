@@ -2,6 +2,7 @@ pub mod ai;
 pub mod aria2;
 pub mod commands;
 pub mod credential;
+pub mod cross_window;
 pub mod login;
 pub mod path_utils;
 pub mod protocol;
@@ -110,10 +111,17 @@ pub fn run() {
             commands::native::get_security_info,
             commands::native::get_app_paths,
             commands::native::app_version,
+            cross_window::cross_window_open_workspace_window,
+            cross_window::cross_window_drag_begin,
+            cross_window::cross_window_drag_claim,
+            cross_window::cross_window_drag_release,
+            cross_window::cross_window_drag_cancel,
+            cross_window::cross_window_drag_execute,
         ])
         .setup(|app| {
             let state = AppState::init(app_data_dir_path(app));
             app.manage(state.clone());
+            app.manage(cross_window::DragRegistry::new());
             state.install_app(&app.handle());
 
             let show_item = MenuItemBuilder::with_id("tray-show", "显示 139PanNext").build(app)?;
@@ -153,7 +161,30 @@ pub fn run() {
             Ok(())
         })
         .on_window_event(|window, event| {
-            if window.label() != "main" {
+            let label = window.label();
+            // F20 额外工作区窗口（tabs-1..tabs-8）：真实关闭并清理拖拽会话；
+            // 原生文件拖入事件只回发给本窗口，不能广播给其它窗口。
+            if cross_window::is_tab_label(label) {
+                match event {
+                    WindowEvent::CloseRequested { .. } | WindowEvent::Destroyed => {
+                        cross_window::cleanup_window(&window.app_handle(), label);
+                    }
+                    WindowEvent::DragDrop(DragDropEvent::Drop { paths, .. }) => {
+                        let paths: Vec<String> = paths.iter().map(|p| p.to_string_lossy().to_string())
+                            .filter(|s| !s.is_empty()).collect();
+                        if !paths.is_empty() {
+                            let _ = window.app_handle().emit_to(
+                                label,
+                                "native-drop",
+                                serde_json::json!({ "paths": paths }),
+                            );
+                        }
+                    }
+                    _ => {}
+                }
+                return;
+            }
+            if label != "main" {
                 return;
             }
             match event {
@@ -165,7 +196,12 @@ pub fn run() {
                     let paths: Vec<String> = paths.iter().map(|p| p.to_string_lossy().to_string())
                         .filter(|s| !s.is_empty()).collect();
                     if !paths.is_empty() {
-                        let _ = window.app_handle().emit("native-drop", serde_json::json!({ "paths": paths }));
+                        // 仅回发给主窗口：多窗口下全局 emit 会把主窗口的拖入路径误送给其它窗口。
+                        let _ = window.app_handle().emit_to(
+                            label,
+                            "native-drop",
+                            serde_json::json!({ "paths": paths }),
+                        );
                     }
                 }
                 _ => {}
@@ -176,6 +212,9 @@ pub fn run() {
     let cleaned = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
     app.run(move |handle, event| {
         if matches!(event, RunEvent::Exit | RunEvent::ExitRequested { .. }) {
+            if let Some(reg) = handle.try_state::<cross_window::DragRegistry>() {
+                reg.clear();
+            }
             if !cleaned.swap(true, std::sync::atomic::Ordering::SeqCst) {
                 if let Some(st) = handle.try_state::<Arc<AppState>>() {
                     let _ = tauri::async_runtime::block_on(st.aria2.shutdown_clean());

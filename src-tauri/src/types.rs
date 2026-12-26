@@ -223,6 +223,16 @@ pub struct AddDownloadsResult {
     pub failed: Vec<TaskFailure>,
 }
 
+/// F20 跨窗口拖拽执行结果（单次会话消费后的动作回执）。
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ExecuteResult {
+    pub action: String,
+    pub succeeded: u32,
+    pub failed: Vec<TaskFailure>,
+    pub gids: Vec<String>,
+}
+
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
 pub enum DownloadEngineState {

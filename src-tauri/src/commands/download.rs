@@ -22,7 +22,7 @@ pub fn path_err_for_validation(v: &DownloadDirValidation) -> String {
     }
 }
 
-fn resolve_target_dir(state: &AppState, dir: Option<String>) -> Result<String, String> {
+pub(crate) fn resolve_target_dir(state: &AppState, dir: Option<String>) -> Result<String, String> {
     if let Some(d) = dir.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
         let v = validate_dir_common(d);
         if !v.valid { return Err(path_err_for_validation(&v)); }

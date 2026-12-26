@@ -28,6 +28,9 @@ import DownloadConfirmDialog from './components/modals/DownloadConfirmDialog.vue
 import ContextMenu from './components/file/ContextMenu.vue';
 import ToastHost from './components/common/ToastHost.vue';
 import DropUploadOverlay from './components/common/DropUploadOverlay.vue';
+import TabBar from './features/tabs/TabBar.vue';
+import { useTabsStore } from './features/tabs/tabStore';
+import CrossWindowDragLayer from './features/crossWindow/CrossWindowDragLayer.vue';
 
 const ui = useUiStore();
 const auth = useAuthStore();
@@ -35,6 +38,10 @@ const files = useFilesStore();
 const downloads = useDownloadStore();
 const transfers = useTransferStore();
 const settings = useSettingsStore();
+const tabs = useTabsStore();
+
+// F20：每个窗口启动时把当前工作区作为第一个标签；不持久化（刷新/重启回到单标签）。
+tabs.initTabs();
 
 const dragActive = ref(false);
 const mkdirBusy = ref(false);
@@ -123,6 +130,32 @@ function onGlobalKeydown(e: KeyboardEvent) {
   const target = e.target as HTMLElement | null;
   const inInput = target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable);
   const key = e.key;
+
+  // F20 多标签快捷键：Ctrl+T 新建、Ctrl+W 关闭当前（仅当多于一个）、Ctrl+Tab 循环、Ctrl+1..9 直达。
+  if ((e.ctrlKey || e.metaKey) && !e.altKey) {
+    if (key === 't' || key === 'T') {
+      e.preventDefault();
+      void tabs.createTab();
+      return;
+    }
+    if (key === 'w' || key === 'W') {
+      e.preventDefault();
+      if (tabs.state.tabs.length > 1) void tabs.closeTab(tabs.state.activeId);
+      return;
+    }
+    if (key === 'Tab') {
+      e.preventDefault();
+      void tabs.cycleTab(e.shiftKey ? -1 : 1);
+      return;
+    }
+    if (!e.shiftKey && /^[1-9]$/.test(key)) {
+      if (tabs.state.tabs.length > 1) {
+        e.preventDefault();
+        void tabs.activateTabIndex(Number(key) - 1);
+      }
+      return;
+    }
+  }
 
   if ((e.ctrlKey || e.metaKey) && (key === 'f' || key === 'F')) {
     e.preventDefault();
@@ -222,6 +255,7 @@ onBeforeUnmount(() => {
 
 <template>
   <div class="app-shell" @click="ui.closeContextMenu()">
+    <TabBar />
     <TopToolbar />
     <div class="app-middle">
       <SidebarNav />
@@ -277,6 +311,7 @@ onBeforeUnmount(() => {
 
     <ContextMenu />
     <ToastHost />
+    <CrossWindowDragLayer />
     <DropUploadOverlay
       :active="dragActive"
       :target-path="files.currentPath.value"

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue';
-import { Download, FolderOpen, Link2, MoreHorizontal } from '@lucide/vue';
+import { Download, FolderOpen, GripVertical, Link2, MoreHorizontal } from '@lucide/vue';
 import type { FileItem } from '../../types/api';
 import { fmtSize, fmtTime, splitFileName } from '../../utils/format';
 import { validateFileName } from '../../utils/fileOps';
@@ -23,6 +23,7 @@ const emit = defineEmits<{
   renameCommit: [name: string];
   renameCancel: [];
   action: [kind: 'download' | 'link'];
+  dragStart: [e: PointerEvent];
 }>();
 
 const nameParts = computed(() => splitFileName(props.item.name));
@@ -110,6 +111,19 @@ function onCheck(e: MouseEvent) {
     </td>
     <td class="col-name" :title="item.name">
       <div class="name-wrap">
+        <button
+          v-if="!renaming"
+          type="button"
+          class="row-drag-handle"
+          data-testid="row-drag-handle"
+          :aria-label="`跨窗口拖拽 ${item.name}`"
+          title="按住拖到另一个 139PanNext 窗口，松开后选择下载 / 复制 / 移动（仅个人云新版）"
+          @pointerdown.stop.prevent="emit('dragStart', $event)"
+          @click.stop.prevent
+          @dblclick.stop.prevent
+        >
+          <GripVertical :size="14" :stroke-width="1.75" />
+        </button>
         <FileTypeIcon :name="item.name" :is-dir="item.isDir" :size="16" />
         <template v-if="renaming">
           <input
@@ -240,6 +254,34 @@ function onCheck(e: MouseEvent) {
   align-items: center;
   gap: var(--space-2);
   min-width: 0;
+}
+.row-drag-handle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 24px;
+  margin-left: -6px;
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--ink-secondary);
+  opacity: 0.45;
+  cursor: grab;
+  flex-shrink: 0;
+  touch-action: none;
+}
+.file-row:hover .row-drag-handle,
+.row-drag-handle:focus-visible {
+  opacity: 1;
+}
+.row-drag-handle:hover {
+  background: var(--surface-inset);
+  color: var(--accent);
+}
+.row-drag-handle:active {
+  cursor: grabbing;
 }
 .name-ellipsis {
   display: flex;
