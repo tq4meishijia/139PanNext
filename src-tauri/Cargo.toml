@@ -23,6 +23,10 @@ tauri-build = { version = "2.8.1", features = [] }
 
 [dependencies]
 tauri = { version = "2.13.1", features = ["tray-icon", "image-png"] }
+# Pinned because updater builder's `configure_client` hook is used to enforce
+# HTTPS on every manifest / installer request (including redirects).
+tauri-plugin-updater = "=2.14.1"
+semver = "1"
 tauri-plugin-dialog = "2.9.0"
 tauri-plugin-notification = "2.8.1"
 tauri-plugin-clipboard-manager = "2.5.0"

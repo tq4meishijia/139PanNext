@@ -13,6 +13,7 @@ import {
   Rows3,
   Search,
   Settings,
+  RefreshCw,
   Sun,
   Upload,
   X,
@@ -21,6 +22,7 @@ import { useUiStore, type DensityMode, type ThemeMode } from '../../stores/ui';
 import { useFilesStore } from '../../stores/files';
 import { useAuthStore } from '../../stores/auth';
 import { useSettingsStore } from '../../stores/settings';
+import { useUpdaterStore } from '../../stores/updater';
 import StorageDomainSelect from './StorageDomainSelect.vue';
 import AnchoredMenu from '../common/AnchoredMenu.vue';
 import { pickUploadFiles, pickUploadFolders } from '../../api/client';
@@ -29,6 +31,7 @@ const ui = useUiStore();
 const files = useFilesStore();
 const auth = useAuthStore();
 const settings = useSettingsStore();
+const updater = useUpdaterStore();
 
 const searchRef = ref<HTMLInputElement | null>(null);
 const uploadBtnRef = ref<HTMLButtonElement | null>(null);
@@ -261,6 +264,17 @@ defineExpose({
         <Check v-if="ui.state.themeMode === t.key" :size="16" :stroke-width="1.75" class="accent-ink" />
       </button>
     </AnchoredMenu>
+
+    <button
+      type="button"
+      class="icon-btn"
+      data-testid="update-entry-btn"
+      aria-label="软件更新"
+      title="检查软件更新"
+      @click="updater.openDialog()"
+    >
+      <RefreshCw :size="20" :stroke-width="1.75" />
+    </button>
 
     <button
       type="button"

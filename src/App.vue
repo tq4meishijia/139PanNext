@@ -9,6 +9,7 @@ import { useFilesStore } from './stores/files';
 import { useDownloadStore } from './stores/downloads';
 import { useTransferStore } from './stores/transfers';
 import { useSettingsStore } from './stores/settings';
+import { useUpdaterStore } from './stores/updater';
 import { listenSafe, pickUploadFiles } from './api/client';
 
 import TopToolbar from './components/topbar/TopToolbar.vue';
@@ -28,6 +29,7 @@ import DownloadConfirmDialog from './components/modals/DownloadConfirmDialog.vue
 import ContextMenu from './components/file/ContextMenu.vue';
 import ToastHost from './components/common/ToastHost.vue';
 import DropUploadOverlay from './components/common/DropUploadOverlay.vue';
+import UpdaterDialog from './components/modals/UpdaterDialog.vue';
 
 const ui = useUiStore();
 const auth = useAuthStore();
@@ -35,6 +37,7 @@ const files = useFilesStore();
 const downloads = useDownloadStore();
 const transfers = useTransferStore();
 const settings = useSettingsStore();
+const updater = useUpdaterStore();
 
 const dragActive = ref(false);
 const mkdirBusy = ref(false);
@@ -102,7 +105,8 @@ function anyModalOpen(): boolean {
       files.state.moveCopyMode ||
       files.state.deleteOpen ||
       files.state.downloadConfirmOpen ||
-      files.state.directLink.open,
+      files.state.directLink.open ||
+      updater.state.dialogOpen,
   );
 }
 
@@ -236,6 +240,7 @@ onBeforeUnmount(() => {
 
     <LoginDialog />
     <TransferSettingsDialog :open="settings.state.dialogOpen" @close="settings.closeDialog()" />
+    <UpdaterDialog />
     <MkdirDialog
       :open="files.state.mkdirOpen"
       :current-path="files.currentPath.value"

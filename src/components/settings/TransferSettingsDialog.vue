@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { computed, reactive, ref, watch } from 'vue';
-import { CircleAlert, CircleCheck, LoaderCircle, Minus, Plus } from '@lucide/vue';
+import { CircleAlert, CircleCheck, LoaderCircle, Minus, Plus, RefreshCw } from '@lucide/vue';
 import BaseModal from '../modals/BaseModal.vue';
 import { useSettingsStore } from '../../stores/settings';
+import { useUpdaterStore } from '../../stores/updater';
 import { useUiStore } from '../../stores/ui';
 import { transfersApi } from '../../api/transfers';
 import { downloadsApi } from '../../api/downloads';
@@ -17,6 +18,7 @@ const props = defineProps<{ open: boolean }>();
 const emit = defineEmits<{ close: [] }>();
 
 const settingsStore = useSettingsStore();
+const updaterStore = useUpdaterStore();
 const ui = useUiStore();
 
 const form = reactive({
@@ -168,6 +170,12 @@ function discardAndClose() {
   emit('close');
 }
 
+async function openUpdater() {
+  if (saving.value || isDirty.value) return;
+  settingsStore.closeDialog();
+  await updaterStore.openDialog();
+}
+
 async function save() {
   if (saving.value) return;
   saveError.value = '';
@@ -314,6 +322,23 @@ async function save() {
 
       <p v-if="saveError" class="error-text">{{ saveError }}</p>
       <p v-if="securityNote" class="muted-text">{{ securityNote }}</p>
+
+      <section class="setting-block updater-entry" aria-label="关于与更新">
+        <div class="updater-entry-text">
+          <strong>软件更新</strong>
+          <span>仅在主动点击时检查，不会后台自动下载或安装。</span>
+        </div>
+        <button
+          type="button"
+          class="btn btn-sm btn-secondary"
+          data-testid="settings-open-updater-btn"
+          :disabled="saving || isDirty"
+          :title="isDirty ? '请先保存或放弃当前设置更改' : undefined"
+          @click="openUpdater"
+        >
+          <RefreshCw :size="14" />检查更新…
+        </button>
+      </section>
     </div>
 
     <template #footer>
@@ -439,6 +464,28 @@ async function save() {
 }
 .footer-left {
   margin-right: auto;
+}
+.updater-entry {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+}
+.updater-entry-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+.updater-entry-text strong {
+  color: var(--text-primary);
+  font-size: var(--text-sm);
+}
+.updater-entry-text span {
+  color: var(--text-secondary);
+  font-size: var(--text-xs);
 }
 .discard-bar {
   display: flex;
