@@ -31,6 +31,9 @@ pub struct PersistedSettings {
     pub max_download_bps: u64,
     #[serde(default, rename = "last_account", alias = "lastAccount")]
     pub last_account: String,
+    /// F18：桌面悬浮窗开启偏好（默认关闭；旧 settings.json 缺该字段时按 false 读取）。
+    #[serde(default)]
+    pub float_widget_enabled: bool,
 }
 
 fn default_type() -> String { "personal_new".into() }
@@ -50,6 +53,7 @@ impl Default for PersistedSettings {
             max_upload_bps: 0,
             max_download_bps: 0,
             last_account: String::new(),
+            float_widget_enabled: false,
         }
     }
 }

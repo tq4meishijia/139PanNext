@@ -6,6 +6,7 @@ use tauri::AppHandle;
 use zeroize::Zeroize;
 
 use crate::aria2::Aria2Manager;
+use crate::features::float_window::{FloatWindowController, FloatWindowState};
 use crate::credential::{
     delete_credential_at, load_credential_from, save_credential_to, StoredCredential, CREDENTIAL_FILENAME,
 };
@@ -29,6 +30,8 @@ pub struct AppState {
     pub login: Arc<LoginManager>,
     pub uploads: Arc<UploadManager>,
     pub aria2: Arc<Aria2Manager>,
+    /// F18：桌面悬浮窗控制器（创建/复用/销毁 `float` 窗口，见 features/float_window.rs）。
+    pub float_window: FloatWindowController,
 }
 
 impl AppState {
@@ -69,6 +72,7 @@ impl AppState {
         let uploads = UploadManager::new(client.clone(), persisted.transfer_settings());
         let aria2 = Arc::new(Aria2Manager::new());
         let aria2_weak = Arc::downgrade(&aria2);
+        let float_window = FloatWindowController::new(persisted.float_widget_enabled);
         // 后台预热 aria2 时通过全局弱引用注册（AppState 在 install_app 中触发 start）
 
         let state = Arc::new(Self {
@@ -82,6 +86,7 @@ impl AppState {
             login,
             uploads,
             aria2,
+            float_window,
         });
         let _ = aria2_weak;
         state
@@ -91,6 +96,8 @@ impl AppState {
         self.login.attach_app(app.clone());
         self.uploads.attach_app(app.clone());
         self.aria2.attach_app(app.clone(), self.client());
+        // F18：悬浮窗控制器绑定应用句柄；窗口本身由 restore_float_on_startup / float_set_enabled 按偏好创建。
+        self.float_window.attach_app(app.clone());
         self.login.set_on_success({
             let weak = Arc::downgrade(self);
             Arc::new(move |client: CmccClient| {
@@ -224,6 +231,44 @@ impl AppState {
         self.uploads.set_client(fresh.clone());
         self.aria2.set_cloud_client(fresh);
         Ok(())
+    }
+
+    /// F18：启动时按持久化偏好恢复悬浮窗。失败时回退偏好为 false 并落盘，
+    /// 错误保留在 `float_window.state().last_error` 供主窗口查询显示；不影响主窗口启动。
+    pub fn restore_float_on_startup(&self) {
+        if !self.settings.lock().float_widget_enabled {
+            return;
+        }
+        if self.float_window.enable().is_err() {
+            self.settings.lock().float_widget_enabled = false;
+            let _ = self.persist_settings();
+        }
+    }
+
+    /// F18：开启/关闭桌面悬浮窗并持久化偏好。
+    /// - 开启：按窗口配置新建或复用已有窗口；创建失败回退偏好为 false 并返回 `ERR_FLOAT_*`。
+    /// - 关闭：仅销毁 `float` 窗口，绝不隐藏/退出主窗口（主窗口关闭到托盘由 lib.rs 的 WindowEvent 单独处理）。
+    pub fn set_float_widget_enabled(&self, enabled: bool) -> Result<FloatWindowState, String> {
+        if enabled {
+            let result = self.float_window.enable();
+            let effective = result.is_ok();
+            self.settings.lock().float_widget_enabled = effective;
+            if let Err(e) = self.persist_settings() {
+                return Err(format!("ERR_FLOAT_SETTINGS:悬浮窗状态已变更，但保存偏好失败：{e}"));
+            }
+            result
+        } else {
+            self.float_window.disable();
+            self.settings.lock().float_widget_enabled = false;
+            self.persist_settings()
+                .map_err(|e| format!("ERR_FLOAT_SETTINGS:悬浮窗已关闭，但保存偏好失败：{e}"))?;
+            Ok(self.float_window.state())
+        }
+    }
+
+    /// 当前持久化的悬浮窗开启偏好。
+    pub fn float_widget_enabled(&self) -> bool {
+        self.settings.lock().float_widget_enabled
     }
 
     pub fn update_transfer_settings(&self, ts: TransferSettings) -> Result<TransferSettings, String> {
