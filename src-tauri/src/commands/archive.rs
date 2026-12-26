@@ -337,6 +337,9 @@ mod tests {
             thumb: String::new(),
             path: None,
             md5: None,
+            starred: false,
+            starred_at: None,
+            user_tags: Vec::new(),
         }
     }
 
