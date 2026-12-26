@@ -9,6 +9,7 @@ use crate::aria2::Aria2Manager;
 use crate::credential::{
     delete_credential_at, load_credential_from, save_credential_to, StoredCredential, CREDENTIAL_FILENAME,
 };
+use crate::features::queue_store::{QueueLoadReport, QueueStore, QUEUE_FILE_NAME};
 use crate::login::LoginManager;
 use crate::path_utils::validate_dir_common;
 use crate::protocol::client::{CmccClient, HttpClients, SessionData};
@@ -29,6 +30,10 @@ pub struct AppState {
     pub login: Arc<LoginManager>,
     pub uploads: Arc<UploadManager>,
     pub aria2: Arc<Aria2Manager>,
+    /// F02：上传/下载队列持久化存储（transfer_queue.json，位于应用数据目录）。
+    pub queue_store: Arc<QueueStore>,
+    /// F02：启动时队列文件的加载/恢复报告（损坏重建、版本不支持、跳过坏条目等）。
+    pub queue_load_report: QueueLoadReport,
 }
 
 impl AppState {
@@ -68,6 +73,14 @@ impl AppState {
         let login = Arc::new(LoginManager::new(client.clone()));
         let uploads = UploadManager::new(client.clone(), persisted.transfer_settings());
         let aria2 = Arc::new(Aria2Manager::new());
+        // F02：打开队列持久化存储。任何损坏/版本/权限问题都不会阻塞启动：
+        // 存储层自身会留备份、重建并在 transfer_queue.log 记录可读日志。
+        let (queue_store, queue_load_report) = QueueStore::open(app_data_dir.join(QUEUE_FILE_NAME));
+        uploads.attach_queue_store(queue_store.clone());
+        // 在调度器启动前恢复上传队列：Running/Queued 归一化为 Queued 并清零分片进度，
+        // Paused 保持暂停，Completed/Canceled/Failed 终态保留；Queued 任务在调度器启动后自动续传。
+        uploads.restore_from_queue_store();
+        aria2.attach_queue_store(queue_store.clone());
         let aria2_weak = Arc::downgrade(&aria2);
         // 后台预热 aria2 时通过全局弱引用注册（AppState 在 install_app 中触发 start）
 
@@ -82,6 +95,8 @@ impl AppState {
             login,
             uploads,
             aria2,
+            queue_store,
+            queue_load_report,
         });
         let _ = aria2_weak;
         state
@@ -99,6 +114,8 @@ impl AppState {
             })
         });
         self.login.set_base_client(self.client());
+        // F02：后台兜底刷盘（被节流的进度脏区）——需在 aria2 启动前挂好，保证队列恢复后的状态能落盘。
+        self.queue_store.spawn_flush_task();
         self.uploads.spawn_scheduler();
 
         // 预热 aria2（不阻塞 setup，失败仅更新引擎状态，不影响文件浏览）

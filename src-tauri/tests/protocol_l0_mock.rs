@@ -532,7 +532,12 @@ async fn u21_scheduler_dynamic_concurrency_and_state_machine() {
     assert!(matches!(st_after_pause, TransferStatus::Paused | TransferStatus::Completed), "暂停后状态：{st_after_pause:?}");
     if st_after_pause == TransferStatus::Paused {
         mgr.resume(&target_id).unwrap();
-        assert_eq!(mgr.get_task(&target_id).unwrap().status, TransferStatus::Queued);
+        // resume 先置 Queued 并唤醒调度器；调度器可能在断言前已把任务取走置为 Running（异步竞态），两者都合法。
+        let st_after_resume = mgr.get_task(&target_id).unwrap().status;
+        assert!(
+            matches!(st_after_resume, TransferStatus::Queued | TransferStatus::Running | TransferStatus::Completed),
+            "恢复后状态：{st_after_resume:?}"
+        );
     }
 
     // 对已完成任务 pause 幂等不改终态
@@ -554,7 +559,11 @@ async fn u21_scheduler_dynamic_concurrency_and_state_machine() {
     mgr.cancel(&more[0]).unwrap();
     assert_eq!(mgr.get_task(&more[0]).unwrap().status, TransferStatus::Canceled);
     mgr.retry(&more[0]).unwrap();
-    assert_eq!(mgr.get_task(&more[0]).unwrap().status, TransferStatus::Queued);
+    let st_after_retry = mgr.get_task(&more[0]).unwrap().status;
+    assert!(
+        matches!(st_after_retry, TransferStatus::Queued | TransferStatus::Running | TransferStatus::Completed),
+        "重试后状态：{st_after_retry:?}"
+    );
     for _ in 0..50 {
         if mgr.get_task(&more[0]).unwrap().status == TransferStatus::Completed { break; }
         tokio::time::sleep(Duration::from_millis(100)).await;

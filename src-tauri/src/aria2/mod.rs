@@ -16,8 +16,12 @@ use tokio::process::Child;
 use tokio_util::sync::CancellationToken;
 
 use crate::protocol::client::CmccClient;
+use crate::features::queue_recovery::{needs_signed_url_refresh, plan_download_recovery, DownloadRecoveryPlan};
+use crate::features::queue_store::{
+    prune_downloads, redact_sensitive, PersistUrgency, PersistedDownload, QueueStore, DEFAULT_MAX_HISTORY,
+};
 use crate::types::{
-    DownloadEngineState, DownloadEngineStatus, DownloadSourceKind, DownloadTask, DownloadUpdatedPayload,
+    DownloadEngineState, DownloadEngineStatus, DownloadSourceKind, DownloadStatus, DownloadTask, DownloadUpdatedPayload,
     FileItem, TransferSettings,
 };
 use rpc::Aria2RpcClient;
@@ -130,6 +134,18 @@ pub struct Aria2Manager {
     operation_lock: tokio::sync::Mutex<()>,
     pub last_settings: Mutex<TransferSettings>,
     pub auto_restart_failures: std::sync::atomic::AtomicU32,
+    /// F02：已结束（Complete/Error）且已不在 aria2 列表中的历史任务，仅用于展示与持久化。
+    archived: Mutex<Vec<DownloadTask>>,
+    /// F02：队列持久化存储（未接入时为 None，行为与旧版一致）。
+    queue_store: Mutex<Option<Arc<QueueStore>>>,
+    /// F02：恢复期间抑制中间态事件与落盘，恢复完成后统一派发一次。
+    recovering: AtomicBool,
+    /// F02：首次基于持久队列完成恢复后置 true；此前内存视图不代表磁盘队列，禁止拿空快照覆盖磁盘。
+    queue_hydrated: AtomicBool,
+    /// restart 在未接入 store 时传给 start_locked 的内存兜底恢复数据。
+    restart_fallback: Mutex<Option<Vec<(String, DownloadMeta, bool)>>>,
+    /// F02：串行化「生成快照 + 落盘」，避免并发刷新时旧快照覆盖新快照。
+    persist_gate: Mutex<()>,
 }
 
 impl Aria2Manager {
@@ -150,6 +166,12 @@ impl Aria2Manager {
             operation_lock: tokio::sync::Mutex::new(()),
             last_settings: Mutex::new(TransferSettings::default()),
             auto_restart_failures: std::sync::atomic::AtomicU32::new(0),
+            archived: Mutex::new(Vec::new()),
+            queue_store: Mutex::new(None),
+            recovering: AtomicBool::new(false),
+            queue_hydrated: AtomicBool::new(false),
+            restart_fallback: Mutex::new(None),
+            persist_gate: Mutex::new(()),
         }
     }
 
@@ -164,6 +186,67 @@ impl Aria2Manager {
 
     pub(crate) fn app_ref(&self) -> Option<AppHandle> {
         self.app.lock().clone()
+    }
+
+    // -----------------------------------------------------------------------
+    // F02：队列持久化 / 恢复
+    // -----------------------------------------------------------------------
+
+    /// 接入持久化存储（由 AppState::init 在启动 aria2 之前调用一次）。
+    pub fn attach_queue_store(&self, store: Arc<QueueStore>) {
+        *self.queue_store.lock() = Some(store);
+    }
+
+    fn queue_store(&self) -> Option<Arc<QueueStore>> {
+        self.queue_store.lock().clone()
+    }
+
+    /// 构造下载分区的持久化快照（错误信息脱敏 + 终态历史上限）。
+    pub fn persisted_downloads_snapshot(&self) -> Vec<PersistedDownload> {
+        let max_history = self.queue_store().map(|s| s.max_history()).unwrap_or(DEFAULT_MAX_HISTORY);
+        let now = crate::protocol::now_ms();
+        let tasks = self.tasks.lock().clone();
+        let metas = self.metas.lock().clone();
+        let mut out: Vec<PersistedDownload> = tasks
+            .iter()
+            .filter(|t| t.status != DownloadStatus::Removed)
+            .filter_map(|t| {
+                let meta = metas.get(&t.gid)?;
+                Some(PersistedDownload {
+                    gid: t.gid.clone(),
+                    source_kind: meta.source_kind,
+                    remote_path: meta.remote_path.clone(),
+                    cloud_item: meta.cloud_item.clone(),
+                    cloud_domain: meta.cloud_domain.clone(),
+                    url: meta.url.clone(),
+                    dir: meta.dir.clone(),
+                    out: meta.out.clone(),
+                    created_at: if meta.created_at_ms != 0 { meta.created_at_ms } else { t.created_at },
+                    status: t.status,
+                    paused: t.status == DownloadStatus::Paused,
+                    completed_bytes: t.completed_bytes,
+                    total_bytes: t.total_bytes,
+                    error_code: t.error_code.clone(),
+                    error_message: t.error_message.as_deref().map(redact_sensitive),
+                    updated_at: now,
+                })
+            })
+            .collect();
+        prune_downloads(&mut out, max_history);
+        out
+    }
+
+    /// 把当前下载队列落盘（`Throttled` 用于进度类高频刷新）。
+    pub fn persist_downloads(&self, urgency: PersistUrgency) -> bool {
+        let Some(store) = self.queue_store() else { return false };
+        let _gate = self.persist_gate.lock();
+        let snapshot = self.persisted_downloads_snapshot();
+        // 尚未完成 aria2 就绪后的恢复（或引擎从未成功启动）：内存视图为空，
+        // 不能把空快照写回磁盘覆盖待恢复队列（例如启动瞬间退出、aria2 启动失败后退出）。
+        if !self.queue_hydrated.load(Ordering::SeqCst) && snapshot.is_empty() && self.metas.lock().is_empty() {
+            return false;
+        }
+        matches!(store.replace_downloads(snapshot, urgency), Ok(true))
     }
 
     pub fn get_status(&self) -> DownloadEngineStatus {
@@ -328,7 +411,10 @@ impl Aria2Manager {
         }
         self.set_status(DownloadEngineState::Running, "aria2 引擎运行正常");
         self.spawn_poll_loop(rpc, cancel);
-        self.refresh_now().await;
+        // F02：aria2 ready 之后再恢复队列（旧 GID 已失效，按持久化元数据重新 addUri）。
+        // 恢复期间 recovering=true，中间态不派发事件也不落盘，结束后统一 refresh_and_emit 一次。
+        let fallback = self.restart_fallback.lock().take();
+        self.recover_after_ready(fallback).await;
         Ok(self.get_status())
     }
 }
@@ -398,6 +484,8 @@ impl Aria2Manager {
 
     pub async fn shutdown_clean(&self) {
         let _guard = self.operation_lock.lock().await;
+        // F02：退出/清停前把最后的内存视图落盘（含暂停/完成等终态）。
+        self.persist_downloads(PersistUrgency::Now);
         self.intentional_stop.store(true, Ordering::SeqCst);
         self.stop_process_locked().await;
         self.set_status(DownloadEngineState::Stopped, "下载引擎已停止");
@@ -408,6 +496,9 @@ impl Aria2Manager {
         if self.intentional_stop.load(Ordering::SeqCst) {
             return Err("ERR_ARIA2_CONNECT:下载引擎已停止，请通过启动接口重新拉起".into());
         }
+        *self.last_settings.lock() = settings.clone();
+        // F02：重启前先固化当前视图（暂停意图、进度、归档历史），随后由 start_locked 基于持久队列恢复。
+        self.persist_downloads(PersistUrgency::Now);
         let resumables = self.collect_resumables_with_paused();
         self.intentional_stop.store(true, Ordering::SeqCst);
         // 先进入 Starting 再拆旧引擎：避免清空 rpc 后 status 仍为 Running，
@@ -415,17 +506,34 @@ impl Aria2Manager {
         self.set_status(DownloadEngineState::Starting, "正在重启 aria2 下载引擎...");
         self.stop_process_locked().await;
         self.tasks.lock().clear();
-        self.start_locked(settings).await?;
-        self.restore_resumables(resumables).await;
-        self.refresh_now().await;
+        if self.queue_store().is_some() {
+            self.archived.lock().clear();
+        }
+        // 未接入 store 时退回旧的内存恢复路径（保留原单测/独立使用行为）。
+        let fallback = if self.queue_store().is_some() { None } else { Some(resumables) };
+        self.start_with_fallback(settings, fallback).await?;
         Ok(self.get_status())
     }
 
+    async fn start_with_fallback(
+        self: &Arc<Self>,
+        settings: &TransferSettings,
+        fallback: Option<Vec<(String, DownloadMeta, bool)>>,
+    ) -> Result<DownloadEngineStatus, String> {
+        // 与 start_locked 相同的启动流程，但恢复阶段使用调用方提供的兜底数据。
+        // 通过临时字段传递，避免复制整段启动逻辑。
+        *self.restart_fallback.lock() = fallback;
+        let res = self.start_locked(settings).await;
+        *self.restart_fallback.lock() = None;
+        res
+    }
+
     pub async fn recover_incomplete(self: &Arc<Self>) {
-        let resumables = self.collect_resumables_with_paused();
-        if !resumables.is_empty() {
-            self.restore_resumables_inner(resumables, false).await;
+        // F02：基于持久队列（而非内存 tasks）恢复；需在 aria2 就绪后调用。
+        if self.rpc().await.is_err() {
+            return;
         }
+        self.recover_after_ready(None).await;
     }
 
     /// 同时捕获暂停意图，避免清空 tasks 后 was_paused 恒为 false。
@@ -436,10 +544,6 @@ impl Aria2Manager {
             .filter(|t| matches!(t.status, crate::types::DownloadStatus::Active | crate::types::DownloadStatus::Waiting | crate::types::DownloadStatus::Paused))
             .filter_map(|t| metas.get(&t.gid).map(|m| (t.gid.clone(), m.clone(), t.status == crate::types::DownloadStatus::Paused)))
             .collect()
-    }
-
-    async fn restore_resumables(self: &Arc<Self>, items: Vec<(String, DownloadMeta, bool)>) {
-        self.restore_resumables_inner(items, true).await
     }
 
     async fn restore_resumables_inner(self: &Arc<Self>, items: Vec<(String, DownloadMeta, bool)>, honor_paused: bool) {
@@ -456,6 +560,188 @@ impl Aria2Manager {
             }
         }
         self.refresh_now().await;
+    }
+
+    /// F02：aria2 就绪后的统一恢复入口。
+    ///
+    /// - 已接入 store：以持久队列（内存快照，启动时来自磁盘）为准重建 metas/tasks 映射，
+    ///   Active/Waiting/Paused 重新 addUri（continue + .aria2 控制文件续传），Complete/Error 仅归档；
+    /// - 未接入 store：退回内存兜底（restart 场景）。
+    /// 恢复期间 `recovering=true` 抑制中间派发与落盘；结束后统一刷新并派发一次完整列表。
+    async fn recover_after_ready(
+        self: &Arc<Self>,
+        fallback: Option<Vec<(String, DownloadMeta, bool)>>,
+    ) {
+        self.recovering.store(true, Ordering::SeqCst);
+        if self.queue_store().is_some() {
+            self.recover_from_store().await;
+        } else if let Some(items) = fallback {
+            self.restore_resumables_inner(items, true).await;
+        }
+        self.recovering.store(false, Ordering::SeqCst);
+        self.refresh_and_emit().await;
+        self.queue_hydrated.store(true, Ordering::SeqCst);
+        self.persist_downloads(PersistUrgency::Now);
+    }
+
+    fn meta_from_persisted(p: &PersistedDownload) -> DownloadMeta {
+        DownloadMeta {
+            source_kind: p.source_kind,
+            remote_path: p.remote_path.clone(),
+            cloud_item: p.cloud_item.clone(),
+            cloud_domain: p.cloud_domain.clone(),
+            url: p.url.clone(),
+            dir: p.dir.clone(),
+            out: p.out.clone(),
+            created_at_ms: p.created_at,
+        }
+    }
+
+    fn archived_task_from_persisted(
+        p: &PersistedDownload,
+        status: DownloadStatus,
+        error: Option<(Option<String>, Option<String>)>,
+    ) -> DownloadTask {
+        let total = p.total_bytes;
+        let completed = if status == DownloadStatus::Complete && total > 0 {
+            total
+        } else {
+            p.completed_bytes.min(if total > 0 { total } else { p.completed_bytes })
+        };
+        let progress = if total > 0 {
+            (completed as f64 / total as f64).clamp(0.0, 1.0)
+        } else if status == DownloadStatus::Complete {
+            1.0
+        } else {
+            0.0
+        };
+        let name = if p.out.is_empty() { format!("任务 {}", p.gid) } else { p.out.clone() };
+        let (error_code, error_message) = match error {
+            Some((code, message)) => (code, message.map(|m| redact_sensitive(&m))),
+            None => (None, None),
+        };
+        DownloadTask {
+            gid: p.gid.clone(),
+            name,
+            status,
+            progress,
+            total_bytes: total,
+            completed_bytes: completed,
+            speed_bps: 0,
+            error_code,
+            error_message,
+            dir: p.dir.clone(),
+            out: p.out.clone(),
+            source_kind: p.source_kind,
+            remote_path: p.remote_path.clone(),
+            created_at: p.created_at,
+        }
+    }
+
+    /// 基于持久队列重建下载任务：
+    /// - Complete/Error → 归档历史（不重新 addUri，不产生假完成事件）；
+    /// - Removed → 丢弃（不复活）；
+    /// - Active/Waiting/Paused → 云盘任务先尝试刷新签名直链（失败回退持久化的 URL），
+    ///   再用 out/dir/paused + continue + .aria2 控制文件重新添加；添加失败的转为可见的 Error 任务
+    ///   并保留元数据以便用户点击重试。
+    async fn recover_from_store(self: &Arc<Self>) {
+        let Some(store) = self.queue_store() else { return };
+        let persisted = store.snapshot().downloads;
+        let cloud = self.cloud_client.read().clone();
+        // 旧 aria2 世代的 GID 已失效；只有在当前运行的 aria2 仍认识的 GID 才视为存活
+        // （例如引擎已运行时再次调用 recover_incomplete），这些条目不重复添加、元数据保留。
+        let live_gids = self.live_aria2_gids().await;
+        {
+            let mut metas = self.metas.lock();
+            metas.retain(|gid, _| live_gids.contains(gid));
+        }
+        let mut archived: Vec<DownloadTask> = Vec::new();
+        let mut cloud_hosts_ready = false;
+        for p in persisted {
+            if live_gids.contains(&p.gid) {
+                continue;
+            }
+            match plan_download_recovery(&p) {
+                DownloadRecoveryPlan::Drop => continue,
+                DownloadRecoveryPlan::Archive { status } => {
+                    self.metas.lock().insert(p.gid.clone(), Self::meta_from_persisted(&p));
+                    let error = if status == DownloadStatus::Error {
+                        Some((p.error_code.clone(), p.error_message.clone()))
+                    } else {
+                        None
+                    };
+                    archived.push(Self::archived_task_from_persisted(&p, status, error));
+                }
+                DownloadRecoveryPlan::Readd { paused } => {
+                    let mut meta = Self::meta_from_persisted(&p);
+                    let mut url = p.url.clone();
+                    if needs_signed_url_refresh(&p) {
+                        if let Some(client) = &cloud {
+                            if client.is_logged_in() {
+                                if !cloud_hosts_ready {
+                                    let _ = client.init_hosts().await;
+                                    cloud_hosts_ready = true;
+                                }
+                                if let Some(fresh) = refresh_cloud_url(client, &p).await {
+                                    url = fresh;
+                                }
+                            }
+                        }
+                    }
+                    meta.url = url.clone();
+                    if url.trim().is_empty() {
+                        let msg = "缺少下载地址且无法重新获取链接，请点击重试";
+                        self.metas.lock().insert(p.gid.clone(), meta);
+                        archived.push(Self::archived_task_from_persisted(
+                            &p,
+                            DownloadStatus::Error,
+                            Some((Some("ERR_TASK_START_FAILED".to_string()), Some(msg.to_string()))),
+                        ));
+                        continue;
+                    }
+                    match self.add_with_meta(&url, &meta.dir, &meta.out, &meta, true, paused).await {
+                        Ok(new_gid) => {
+                            if new_gid != p.gid {
+                                self.metas.lock().remove(&p.gid);
+                            }
+                        }
+                        Err(e) => {
+                            let msg = format!("恢复下载任务失败（{e}），请点击重试");
+                            self.metas.lock().insert(p.gid.clone(), meta);
+                            archived.push(Self::archived_task_from_persisted(
+                                &p,
+                                DownloadStatus::Error,
+                                Some((Some("ERR_TASK_START_FAILED".to_string()), Some(msg))),
+                            ));
+                        }
+                    }
+                }
+            }
+        }
+        *self.archived.lock() = archived;
+    }
+
+    /// 查询当前运行的 aria2 已认识的 GID（active/waiting/stopped）。
+    async fn live_aria2_gids(&self) -> std::collections::HashSet<String> {
+        let mut out = std::collections::HashSet::new();
+        let Ok(rpc) = self.rpc().await else { return out };
+        let keys = vec![json!("gid")];
+        let calls = vec![
+            ("tellActive", vec![json!(keys)]),
+            ("tellWaiting", vec![json!(0), json!(1000), json!(keys)]),
+            ("tellStopped", vec![json!(0), json!(1000), json!(keys)]),
+        ];
+        let Ok(res) = rpc.multicall(&calls).await else { return out };
+        for entry in res.iter().take(3) {
+            if let Some(arr) = entry.as_array() {
+                for item in arr {
+                    if let Some(gid) = item.get("gid").and_then(Value::as_str) {
+                        out.insert(gid.to_string());
+                    }
+                }
+            }
+        }
+        out
     }
 
     pub async fn add_with_meta(
@@ -562,6 +848,8 @@ impl Aria2Manager {
         }
         self.metas.lock().remove(gid);
         self.tasks.lock().retain(|t| t.gid != gid);
+        self.archived.lock().retain(|t| t.gid != gid);
+        self.persist_downloads(PersistUrgency::Now);
         self.emit_tasks();
         Ok(())
     }
@@ -582,7 +870,9 @@ impl Aria2Manager {
             let _ = rpc.call("removeDownloadResult", vec![json!(old_gid)]).await;
         }
         self.metas.lock().remove(old_gid);
+        self.archived.lock().retain(|t| t.gid != old_gid);
         self.refresh_and_emit().await;
+        self.persist_downloads(PersistUrgency::Now);
         Ok(new_gid)
     }
 
@@ -609,6 +899,8 @@ impl Aria2Manager {
     }
 
     pub async fn apply_download_settings(&self, settings: &TransferSettings) -> Result<(), String> {
+        // 记录最新的限速/并发设置，供 aria2 异常退出后的自动重启沿用（F02）。
+        *self.last_settings.lock() = settings.clone();
         if self.rpc().await.is_err() {
             return Ok(());
         }
@@ -637,6 +929,22 @@ impl Aria2Manager {
         });
     }
 
+}
+
+/// 云盘下载的签名直链可能已过期：恢复时尽量用持久化的云盘条目/远端路径重新换取直链。
+async fn refresh_cloud_url(client: &CmccClient, p: &PersistedDownload) -> Option<String> {
+    let domain = p.cloud_domain.clone().unwrap_or_else(|| client.domain_type());
+    let item = match &p.cloud_item {
+        Some(it) => Some(it.clone()),
+        None => match &p.remote_path {
+            Some(rp) => client.resolve(rp).await.ok(),
+            None => None,
+        },
+    }?;
+    match client.download_url_for(&item, &domain).await {
+        Ok(url) if !url.trim().is_empty() => Some(url),
+        _ => None,
+    }
 }
 
 fn map_rpc_err(e: String) -> String {

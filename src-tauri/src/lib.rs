@@ -2,6 +2,7 @@ pub mod ai;
 pub mod aria2;
 pub mod commands;
 pub mod credential;
+pub mod features;
 pub mod login;
 pub mod path_utils;
 pub mod protocol;
@@ -179,6 +180,8 @@ pub fn run() {
             if !cleaned.swap(true, std::sync::atomic::Ordering::SeqCst) {
                 if let Some(st) = handle.try_state::<Arc<AppState>>() {
                     let _ = tauri::async_runtime::block_on(st.aria2.shutdown_clean());
+                    // F02：退出前把队列里尚未落盘的脏区（被节流的进度等）刷盘。
+                    let _ = st.queue_store.flush_pending();
                 }
             }
         }
