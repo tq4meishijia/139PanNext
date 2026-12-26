@@ -84,7 +84,7 @@ pub async fn handle_message(ctx: &Arc<AiContext>, raw: &str) -> Option<String> {
             "protocolVersion": MCP_PROTOCOL_VERSION,
             "capabilities": { "tools": { "listChanged": false } },
             "serverInfo": { "name": "139pannext", "version": env!("CARGO_PKG_VERSION") },
-            "instructions": "139PanNext 中国移动云盘能力集。先 tools/list 获取工具与参数，再按业务意图调用；写操作（删除/移动/上传/下载）执行前请先向用户确认。"
+            "instructions": format!("139PanNext 中国移动云盘能力集。先 tools/list 获取工具与参数，再按业务意图调用；写操作（删除/移动/上传/下载）执行前请先向用户确认。当前队列模式：{}（attached=任务队列/设置转发给运行中的桌面 GUI，本进程不建第二个引擎；local=本进程独立执行）。", ctx.mode())
         })),
         "notifications/initialized" | "notifications/cancelled" => return None,
         "ping" => rpc_result(id.unwrap_or(Value::Null), json!({})),
@@ -107,16 +107,19 @@ pub async fn handle_message(ctx: &Arc<AiContext>, raw: &str) -> Option<String> {
             if !arguments.is_object() {
                 return Some(rpc_error(id.unwrap_or(Value::Null), -32602, "Invalid params: arguments 必须是 JSON 对象"));
             }
+            let mode = ctx.mode();
             let result = match ctx.dispatch(name, &arguments).await {
                 Ok(data) => json!({
                     "content": [{ "type": "text", "text": serde_json::to_string(&data).unwrap_or_else(|_| "null".into()) }],
-                    "isError": false
+                    "isError": false,
+                    "_meta": { "mode": mode }
                 }),
                 Err(e) => json!({
                     "content": [{ "type": "text", "text": serde_json::to_string(&json!({
                         "op": name, "error": e.to_json()
                     })).unwrap_or_else(|_| "{}".into()) }],
-                    "isError": true
+                    "isError": true,
+                    "_meta": { "mode": mode }
                 }),
             };
             rpc_result(id.unwrap_or(Value::Null), result)

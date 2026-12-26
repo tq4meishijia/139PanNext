@@ -656,6 +656,32 @@ impl QueueStore {
         Self::open_with_options(path, QueueStoreOptions::default())
     }
 
+    /// F16：附着到桌面 GUI 的统一队列时，CLI/MCP 只需要一个不读写队列文件的空壳存储。
+    ///
+    /// 该实例不接入上传/下载管理器；任何意外的持久化调用都会因为路径为空而失败，
+    /// 不会在用户数据目录、临时目录或队列日志中留下第二个写者。
+    pub fn detached() -> (Arc<QueueStore>, QueueLoadReport) {
+        let report = QueueLoadReport::default();
+        let store = Arc::new(QueueStore {
+            path: PathBuf::new(),
+            log_path: PathBuf::new(),
+            lock_path: PathBuf::new(),
+            inner: Mutex::new(StoreInner {
+                state: QueueState::default(),
+                revision: 0,
+                dirty: DirtySections::default(),
+                last_write: None,
+                last_error: None,
+                writes_total: 0,
+                skipped_throttled: 0,
+            }),
+            options: QueueStoreOptions::default(),
+            load_report: report.clone(),
+            log_gate: Mutex::new(()),
+        });
+        (store, report)
+    }
+
     pub fn open_with_options(path: PathBuf, options: QueueStoreOptions) -> (Arc<QueueStore>, QueueLoadReport) {
         let log_path = path.with_file_name(QUEUE_LOG_FILE_NAME);
         let lock_path = path.with_file_name(QUEUE_LOCK_FILE_NAME);
