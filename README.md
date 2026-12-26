@@ -8,6 +8,7 @@
 
 - **完整云盘工作台**：五个存储域（personal_new / personal / family / group / share）浏览、新建文件夹、重命名、移动/复制、批量移入回收站、获取临时直链、分享链接读取
 - **五种登录入口**：内嵌 WebView2 窗口登录（推荐）、外部浏览器 CDP 兜底、Authorization 导入、账号密码（含短信风控）、邮箱 Cookie 快登；另支持旧版 `~/.cmcc139.json` 只读一键导入
+- **多账号管理与切换（F07）**：每个账号独立的 DPAPI 密文凭据与域上下文覆盖（授权、mail cookies、user_domain_id、domain/cloud_id 等），旧单账号 `credential.bin` 启动时自动迁移；顶栏账号菜单列出脱敏账号、当前标记、切换、添加其他账号（仍走官方登录流程）与二次确认移除；退出登录只移除当前账号，其他已保存账号保留。切换会重建客户端并清空目录/额度/路由/分享缓存；为避免串号，存在未完成上传（含暂停/失败/取消待清理）或未完成下载（含已暂停）时拒绝切换并给出可操作错误。详见 [`docs/MULTI_ACCOUNT.md`](docs/MULTI_ACCOUNT.md)
 - **内建下载引擎**：官方 aria2 1.37.0 sidecar，独立「下载管理」页（名称/进度/速度/状态/大小，云盘文件与手动 URL 添加、暂停/恢复/移除/失败换链重试），移除任务永不删除本地文件
 - **传输设置热生效**：下载并发（1–32）与上传并发（1–16）分开设置、立即生效并持久化；默认下载目录支持查看、修改、写探针与剩余空间校验
 - **凭据安全**：Windows DPAPI 加密落盘；密码与短信验证码仅驻内存；旧版明文配置只读不覆盖
@@ -51,7 +52,9 @@ npm run tauri build         # 产出绿色主程序与 NSIS 安装包
 | 文件 | 内容 | 说明 |
 |---|---|---|
 | `settings.json` | 存储域、客户端类型、上传/下载并发、默认下载目录、限速、上次账号 | 由应用原子写入；`set_transfer_settings` 支持部分字段更新 |
-| `credential.bin` | DPAPI 加密后的 Authorization / Cookie / user_domain_id / 账号 | 仅当前 Windows 用户可解密；旧版 `~/.cmcc139.json` 只读导入、绝不修改 |
+| `accounts/<account_key>.bin` | 每个已保存账号独立的 DPAPI 密文（Authorization / Cookie / user_domain_id / 账号 / 域覆盖） | 仅当前 Windows 用户可解密；`account_key` 为规范化账号标识的 SHA-256 前 16 位十六进制 |
+| `accounts/index.json`、`accounts/.lock` | 非敏感账号索引（当前账号、脱敏号、时间戳）与跨进程锁文件 | 索引损坏时由现存密文文件重建 |
+| `credential.bin` | 旧版单账号 DPAPI 密文 | 首次启动成功迁移到 `accounts/` 后删除；迁移完成前不删除旧文件 |
 | `~/.cmcc139.json` | 旧版 Python 客户端明文配置 | 仅在用户主动点击「导入旧版配置」时读取 |
 
 MCP 客户端接入示例（把 `<项目路径>` 替换为实际绝对路径）：
@@ -272,6 +275,7 @@ Skill 见 [`skills/pannext/SKILL.md`](skills/pannext/SKILL.md)（复制到 `%USE
 - 旧版 Python 客户端位于同级 `cmcc139/` 目录，保持不动；`~/.cmcc139.json` 只读导入、绝不覆盖，可随时回退。
 - **绝不写入开机自启**：不装 autostart 插件、不写 Run 注册表、不放 Startup 文件夹、不建计划任务；「关闭最小化到托盘」仅在手动运行期间生效，托盘「退出」会主动关闭 aria2 并退出进程。
 - CLI/MCP 与桌面 App 共享凭据与设置，但上传/下载任务队列在各自进程内，不跨进程同步；CLI 一次性进程默认同步等待下载完成。
+- 多账号边界：不做按账号队列隔离，采用“存在未完成上传/下载则拒绝切换/移除当前账号”的保守策略（仅在各自进程内强制）；CLI/MCP 默认使用索引中的当前账号，长驻 MCP 进程不会热跟随其他进程的切换；限制详见 [`docs/MULTI_ACCOUNT.md`](docs/MULTI_ACCOUNT.md)。
 
 ## 常见问题
 
@@ -309,6 +313,7 @@ MSYS 把独立参数 `/` 改写成 Git 目录。设置 `MSYS_NO_PATHCONV=1`，�
 - 架构与需求契约：[`docs/SPEC.md`](docs/SPEC.md)
 - 前后端命令/事件/权限冻结契约：[`docs/IPC_CONTRACT.md`](docs/IPC_CONTRACT.md)
 - AI 原生能力（CLI/MCP/Skill）接入说明：[`docs/AI_NATIVE.md`](docs/AI_NATIVE.md)
+- 多账号存储、切换与队列安全边界：[`docs/MULTI_ACCOUNT.md`](docs/MULTI_ACCOUNT.md)
 - AI Skill：[`skills/pannext/SKILL.md`](skills/pannext/SKILL.md)
 - 视觉与交互设计规范：[`DESIGN.md`](DESIGN.md)
 - 决策记录与版本纪律：[`DECISIONS.md`](DECISIONS.md)

@@ -102,6 +102,7 @@ mod tests {
             error: None,
             created_at: 10,
             updated_at: 20,
+            account_key: String::new(),
         }
     }
 
@@ -186,6 +187,9 @@ mod tests {
                 thumb: Default::default(),
                 path: Some("/dir/a.bin".to_string()),
                 md5: None,
+                starred: false,
+                starred_at: None,
+                user_tags: Vec::new(),
             }),
             cloud_domain: Some("personal".to_string()),
             url: "https://d.example.com/a.bin?sign=x".to_string(),
@@ -199,6 +203,7 @@ mod tests {
             error_code: None,
             error_message: None,
             updated_at: 2,
+            account_key: String::new(),
         }
     }
 

@@ -12,6 +12,7 @@ import { useTransferStore } from './stores/transfers';
 import { useSettingsStore } from './stores/settings';
 import { useSearchStore } from './stores/search';
 import { usePreviewStore } from './stores/preview';
+import { registerAccountViewSync } from './utils/accountScoped';
 import { listenSafe, pickUploadFiles } from './api/client';
 import { floatWidgetMain } from './features/float/useFloatWidgetMain';
 
@@ -200,6 +201,7 @@ function onGlobalKeydown(e: KeyboardEvent) {
 onMounted(async () => {
   ui.initTheme();
   window.addEventListener('keydown', onGlobalKeydown);
+  registerAccountViewSync();
 
   void auth.fetchStatus().then(() => {
     if (auth.loggedIn.value) void files.refresh();

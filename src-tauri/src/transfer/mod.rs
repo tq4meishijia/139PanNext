@@ -47,6 +47,8 @@ struct TaskRecord {
     session: Option<(String, String)>,
     inflight: Arc<AtomicU64>,
     last_emit: Instant,
+    /// F07：任务创建/恢复时生效的账号 key，随任务记录持久化，用于识别任务归属。
+    account_key: String,
 }
 
 pub struct UploadManager {
@@ -58,6 +60,8 @@ pub struct UploadManager {
     wake: tokio::sync::Notify,
     app: Mutex<Option<AppHandle>>,
     client: parking_lot::RwLock<CmccClient>,
+    /// F07：当前生效账号 key；新建任务时写入 TaskRecord 并随队列持久化。
+    account_key: parking_lot::RwLock<String>,
     /// F02：队列持久化存储（未接入时为 None，行为与旧版一致）。
     queue_store: Mutex<Option<Arc<QueueStore>>>,
     /// 串行化「生成快照 + 落盘」，避免旧快照后写覆盖新快照。
@@ -76,6 +80,7 @@ impl UploadManager {
             wake: tokio::sync::Notify::new(),
             app: Mutex::new(None),
             client: parking_lot::RwLock::new(client),
+            account_key: parking_lot::RwLock::new(String::new()),
             queue_store: Mutex::new(None),
             persist_gate: Mutex::new(()),
         })
@@ -87,6 +92,21 @@ impl UploadManager {
 
     pub fn set_client(&self, client: CmccClient) {
         *self.client.write() = client;
+    }
+
+    /// F07：记录当前生效账号 key（与 `set_client` 配对调用；切换只在无未完成任务时发生）。
+    pub fn set_account_key(&self, key: String) {
+        *self.account_key.write() = key;
+    }
+
+    /// F07 队列安全边界：任务带有归属账号 key 时，只允许在原账号（当前生效 key 相同）下恢复/重试。
+    /// 这防止“A 账号上传失败 → 切换/移除后登录 B → 重试”时把 A 的本地文件用 B 的凭据发出去。
+    fn ensure_task_account(&self, account_key: &str) -> Result<(), String> {
+        let cur = self.account_key.read().clone();
+        if !account_key.is_empty() && account_key != cur {
+            return Err("ERR_ACCOUNT_MISMATCH:该上传任务属于另一个已保存账号，不能在当前账号下继续；请先切换到原账号".into());
+        }
+        Ok(())
     }
 
     pub fn update_settings(&self, s: &TransferSettings) {
@@ -110,10 +130,16 @@ impl UploadManager {
     /// 构造上传分区的持久化快照（脱敏 + 终态历史上限）。
     fn persisted_snapshot(&self) -> Vec<PersistedUpload> {
         let max_history = self.queue_store().map(|s| s.max_history()).unwrap_or(200);
-        let tasks: Vec<TransferTask> = self.tasks.lock().values().map(|r| r.task.clone()).collect();
+        let current_key = self.account_key.read().clone();
+        let tasks: Vec<(TransferTask, String)> = self
+            .tasks
+            .lock()
+            .values()
+            .map(|r| (r.task.clone(), r.account_key.clone()))
+            .collect();
         let mut out: Vec<PersistedUpload> = tasks
             .into_iter()
-            .map(|t| {
+            .map(|(t, task_account_key)| {
                 let completed = t.status == TransferStatus::Completed;
                 PersistedUpload {
                     id: t.id,
@@ -127,6 +153,7 @@ impl UploadManager {
                     error: t.error.as_deref().filter(|s| !s.is_empty()).map(redact_sensitive),
                     created_at: t.created_at,
                     updated_at: t.updated_at,
+                    account_key: if task_account_key.is_empty() { current_key.clone() } else { task_account_key },
                 }
             })
             .collect();
@@ -160,6 +187,7 @@ impl UploadManager {
                 if !is_valid_persisted_upload(&p) || map.contains_key(&p.id) {
                     continue;
                 }
+                let task_account_key = p.account_key.trim().to_string();
                 let task = recover_upload_task(p, now);
                 controls.insert(
                     task.id.clone(),
@@ -177,6 +205,7 @@ impl UploadManager {
                         session: None,
                         inflight: Arc::new(AtomicU64::new(0)),
                         last_emit: Instant::now(),
+                        account_key: task_account_key,
                     },
                 );
                 restored.push(task);
@@ -299,6 +328,7 @@ impl UploadManager {
                     session: None,
                     inflight: Arc::new(AtomicU64::new(0)),
                     last_emit: Instant::now(),
+                    account_key: self.account_key.read().clone(),
                 });
                 self.controls.lock().insert(id.clone(), ctrl);
                 ids.push(id);
@@ -389,6 +419,9 @@ impl UploadManager {
 
     pub fn resume(&self, id: &str) -> Result<(), String> {
         let cur = self.get_task(id).ok_or_else(|| format!("ERR_NOT_FOUND:未找到传输任务 {id}"))?;
+        if let Some(rec) = self.tasks.lock().get(id) {
+            self.ensure_task_account(&rec.account_key)?;
+        }
         if cur.status == TransferStatus::Paused {
             if let Some(ctrl) = self.controls.lock().get(id) {
                 ctrl.pause_flag.store(false, Ordering::SeqCst);
@@ -418,6 +451,9 @@ impl UploadManager {
 
     pub fn retry(&self, id: &str) -> Result<(), String> {
         let cur = self.get_task(id).ok_or_else(|| format!("ERR_NOT_FOUND:未找到传输任务 {id}"))?;
+        if let Some(rec) = self.tasks.lock().get(id) {
+            self.ensure_task_account(&rec.account_key)?;
+        }
         if !matches!(cur.status, TransferStatus::Failed | TransferStatus::Canceled) {
             return Ok(());
         }
@@ -475,8 +511,14 @@ impl UploadManager {
                         if this.running_count.load(Ordering::SeqCst) >= limit { break; }
                         // 选择第一个仍处于 queued 的任务（已派发但 worker 未启动的也会先标为 running 防重入）
                         let next_id = {
+                            let cur_key = this.account_key.read().clone();
                             let m = this.tasks.lock();
-                            m.iter().find(|(_, r)| r.task.status == TransferStatus::Queued).map(|(k, _)| k.clone())
+                            m.iter()
+                                .find(|(_, r)| {
+                                    r.task.status == TransferStatus::Queued
+                                        && (r.account_key.is_empty() || r.account_key == cur_key)
+                                })
+                                .map(|(k, _)| k.clone())
                         };
                         let Some(id) = next_id else { break };
                         this.running_count.fetch_add(1, Ordering::SeqCst);

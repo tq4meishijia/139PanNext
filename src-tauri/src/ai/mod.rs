@@ -13,7 +13,7 @@ use serde_json::{json, Value};
 
 use crate::commands::download::{add_cloud_items, path_err_for_validation};
 use crate::credential::{
-    legacy_config_path, read_legacy_config_at, save_credential_to, StoredCredential,
+    legacy_config_path, read_legacy_config_at,
 };
 use crate::path_utils::validate_dir_common;
 use crate::protocol::client::SessionData;
@@ -54,12 +54,12 @@ const OPS: &[OpSpec] = &[
     // ── 会话与诊断 ─────────────────────────────────────────────────────────
     OpSpec { name: "get_status", group: "session", description: "获取当前登录状态、账号、存储域与授权过期时间（共享桌面 App 的 DPAPI 凭据）", read_only: true, params: &[] },
     OpSpec { name: "get_quota", group: "session", description: "查询云盘总容量、已用与剩余空间", read_only: true, params: &[] },
-    OpSpec { name: "refresh_session", group: "session", description: "刷新登录会话，若授权轮换则同步写回 DPAPI", read_only: false, params: &[] },
-    OpSpec { name: "login_with_authorization", group: "session", description: "用 Authorization 凭据登录并校验路由；仅将密文存入 DPAPI", read_only: false, params: &[
+    OpSpec { name: "refresh_session", group: "session", description: "刷新当前账号会话，若授权轮换则同步写回该账号的 DPAPI 密文凭据", read_only: false, params: &[] },
+    OpSpec { name: "login_with_authorization", group: "session", description: "用 Authorization 凭据登录并校验路由，保存/切入对应账号（仅密文存入 DPAPI）；存在未完成传输或登录进行中时拒绝切换", read_only: false, params: &[
         p!("authorization", "string", true, "Authorization 值（可接受 Basic 前缀）"),
     ] },
     OpSpec { name: "import_legacy_config", group: "session", description: "只读导入旧版 ~/.cmcc139.json 的登录态，绝不修改原文件", read_only: false, params: &[] },
-    OpSpec { name: "logout", group: "session", description: "清除当前会话与 DPAPI 凭据", read_only: false, params: &[] },
+    OpSpec { name: "logout", group: "session", description: "退出当前账号并仅移除其 DPAPI 凭据（其他已保存账号保留），同时取消当前在途上传", read_only: false, params: &[] },
     OpSpec { name: "app_version", group: "diagnostics", description: "返回应用版本号", read_only: true, params: &[] },
     OpSpec { name: "get_app_paths", group: "diagnostics", description: "返回数据目录、凭据路径、设置路径与 aria2 程序路径", read_only: true, params: &[] },
     OpSpec { name: "get_security_info", group: "diagnostics", description: "返回凭据存储模式与旧版明文配置是否存在", read_only: true, params: &[] },
@@ -371,14 +371,8 @@ impl AiContext {
             }
             "refresh_session" => {
                 client.refresh_session_flow().await.map_err(to_ipc_err)?;
-                let d = client.data.read();
-                let cred = StoredCredential {
-                    authorization: d.authorization.clone(),
-                    mail_cookies: d.mail_cookies.clone(),
-                    user_domain_id: d.user_domain_id.clone(),
-                    account: d.account.clone(),
-                };
-                let _ = save_credential_to(&st.app_data_dir, &cred);
+                // F07：刷新后的密文写回当前账号自己的 DPAPI 文件（不再写旧单账号 credential.bin）。
+                let _ = st.persist_client_to_current_account(&client);
                 ok(st.status())
             }
             "login_with_authorization" => {

@@ -105,6 +105,15 @@ mod win_dpapi {
     pub fn unprotect(cipher: &[u8]) -> Result<Vec<u8>, String> { Ok(cipher.to_vec()) }
 }
 
+/// F07：供多账号存储复用的 DPAPI 封装原语（同一机器用户、同一 entropy）。
+pub(crate) fn seal_bytes(plain: &[u8]) -> Result<Vec<u8>, String> {
+    win_dpapi::protect(plain)
+}
+
+pub(crate) fn open_bytes(cipher: &[u8]) -> Result<Vec<u8>, String> {
+    win_dpapi::unprotect(cipher)
+}
+
 pub fn credential_path_in(app_data_dir: &Path) -> PathBuf {
     app_data_dir.join(CREDENTIAL_FILENAME)
 }

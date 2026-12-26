@@ -1,5 +1,5 @@
 import { computed, reactive } from 'vue';
-import type { AppStatus, LoginProgress, LoginStage, Quota, StorageDomain } from '../types/api';
+import type { AccountSummary, AppStatus, LoginProgress, LoginStage, Quota, StorageDomain } from '../types/api';
 import { authApi } from '../api/auth';
 import { listenSafe } from '../api/client';
 import { parseIpcError } from '../utils/error';
@@ -20,6 +20,9 @@ interface AuthState {
   riskCode: string;
   busy: boolean;
   statusError: string;
+  /** F07：正在切换/移除的账号 key（空串表示没有账号操作在途），用于禁用菜单按钮 */
+  accountBusyKey: string;
+  accountError: string;
 }
 
 const state = reactive<AuthState>({
@@ -34,11 +37,14 @@ const state = reactive<AuthState>({
   riskCode: '',
   busy: false,
   statusError: '',
+  accountBusyKey: '',
+  accountError: '',
 });
 
 let listenersStarted = false;
 const unlisteners: UnlistenFn[] = [];
 let onLoginSuccessCallbacks: Array<() => void | Promise<void>> = [];
+let onAccountChangedCallbacks: Array<() => void | Promise<void>> = [];
 let lastNotifiedLoginAccount = '';
 
 async function notifyLoginSuccessOnce(): Promise<void> {
@@ -47,10 +53,23 @@ async function notifyLoginSuccessOnce(): Promise<void> {
   if (lastNotifiedLoginAccount === key) return;
   lastNotifiedLoginAccount = key;
   for (const cb of onLoginSuccessCallbacks) await cb();
+  for (const cb of onAccountChangedCallbacks) await cb();
 }
 
 export function onAuthLoginSuccess(cb: () => void | Promise<void>): void {
   onLoginSuccessCallbacks.push(cb);
+}
+
+/**
+ * F07：账号上下文发生变化后（登录到另一个账号、切换、移除当前账号、退出登录）调用，
+ * 用于清理上一个账号的前端缓存视图；与「登录成功提示」解耦，退出登录时也会触发。
+ */
+export function onAuthAccountChanged(cb: () => void | Promise<void>): void {
+  onAccountChangedCallbacks.push(cb);
+}
+
+async function notifyAccountChanged(): Promise<void> {
+  for (const cb of onAccountChangedCallbacks) await cb();
 }
 
 async function handleProgressUpdate(p: LoginProgress): Promise<void> {
@@ -79,6 +98,9 @@ export function useAuthStore() {
   const loggedIn = computed(() => Boolean(state.status?.loggedIn));
   const accountMasked = computed(() => state.status?.accountMasked || '');
   const quota = computed<Quota | null>(() => state.quota || state.status?.quota || null);
+  /** F07：已保存账号列表（后端实时状态镜像，不含任何凭据）。 */
+  const accounts = computed<AccountSummary[]>(() => state.status?.accounts || []);
+  const currentAccountKey = computed<string | null>(() => state.status?.currentAccountKey ?? null);
 
   const applyStatus = (st: AppStatus) => {
     state.status = st;
@@ -218,12 +240,67 @@ export function useAuthStore() {
       state.status = null;
       state.quota = null;
       state.loginProgress = null;
+      state.accountError = '';
+      lastNotifiedLoginAccount = '';
+      await notifyAccountChanged();
       return true;
     } catch (e) {
       state.loginError = parseIpcError(e).message;
       return false;
     } finally {
       state.busy = false;
+    }
+  };
+
+  /**
+   * F07：切换当前账号到另一个已保存账号。
+   * 后端在存在未完成上传/下载（含暂停）时拒绝切换并返回可操作错误，本函数将其显示给用户，
+   * 不会在失败时改动前端当前账号状态。成功后重新拉取新账号配额并通知视图层清理旧账号缓存。
+   */
+  const switchAccount = async (accountKey: string): Promise<boolean> => {
+    if (!accountKey || state.accountBusyKey) return false;
+    state.accountBusyKey = accountKey;
+    state.accountError = '';
+    try {
+      const st = await authApi.switchAccount(accountKey);
+      applyStatus(st);
+      state.quota = st.quota ?? null;
+      state.loginError = '';
+      lastNotifiedLoginAccount = '';
+      await fetchQuota();
+      await notifyAccountChanged();
+      return true;
+    } catch (e) {
+      state.accountError = parseIpcError(e).message;
+      return false;
+    } finally {
+      state.accountBusyKey = '';
+    }
+  };
+
+  /**
+   * F07：移除一个已保存账号（只删除本机加密凭据，不影响云端数据）。
+   * 移除当前账号时后端回退到另一个已保存账号（按最近使用），或回到未登录状态；
+   * 返回的状态即为回退后的真实状态。
+   */
+  const removeAccount = async (accountKey: string): Promise<boolean> => {
+    if (!accountKey || state.accountBusyKey) return false;
+    state.accountBusyKey = accountKey;
+    state.accountError = '';
+    try {
+      const st = await authApi.removeAccount(accountKey);
+      applyStatus(st);
+      state.quota = st.quota ?? null;
+      if (!st.loggedIn) state.loginProgress = null;
+      lastNotifiedLoginAccount = '';
+      if (st.loggedIn) await fetchQuota();
+      await notifyAccountChanged();
+      return true;
+    } catch (e) {
+      state.accountError = parseIpcError(e).message;
+      return false;
+    } finally {
+      state.accountBusyKey = '';
     }
   };
 
@@ -256,6 +333,8 @@ export function useAuthStore() {
     loggedIn,
     accountMasked,
     quota,
+    accounts,
+    currentAccountKey,
     setQuota: (q: Quota | null) => { state.quota = q; },
     loginStageOrder: (stage: LoginStage): number => {
       if (stage === 'opening') return 0;
@@ -273,6 +352,8 @@ export function useAuthStore() {
     loginWithCookie,
     importLegacy,
     logout,
+    switchAccount,
+    removeAccount,
     startLoginFlow,
     cancelLoginFlow,
     disposeListeners,

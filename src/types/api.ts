@@ -19,6 +19,18 @@ export interface AppStatus {
   personalHost: string;           // 已缓存的 personal 路由主机（未初始化可为 ''）
   authExpiresAtMs: number | null; // 由 authorization 解析出的过期毫秒时间戳
   quota: Quota | null;            // get_status 返回当前缓存配额（未查询过可为 null）
+  accounts?: AccountSummary[];    // F07：已保存账号的脱敏列表（不含任何凭据）；旧后端/旧测试夹具可缺省
+  currentAccountKey?: string | null; // F07：当前账号的稳定本地 key，未登录为 null
+}
+
+// ================= 多账号（F07） =================
+export interface AccountSummary {
+  accountKey: string;             // 稳定本地 account_key（acct_<16 hex>），非凭据
+  accountMasked: string;          // 脱敏账号（手机号 138****8000 / 邮箱前 2 位）
+  isCurrent: boolean;
+  hasMailCookies: boolean;
+  updatedAtMs: number;
+  lastUsedAtMs: number;
 }
 
 // ================= 登录 =================

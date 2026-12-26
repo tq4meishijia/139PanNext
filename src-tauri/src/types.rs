@@ -22,6 +22,12 @@ pub struct AppStatus {
     pub personal_host: String,
     pub auth_expires_at_ms: Option<i64>,
     pub quota: Option<Quota>,
+    /// F07：本机已保存的账号（仅脱敏摘要，不含任何凭据）。
+    #[serde(default)]
+    pub accounts: Vec<crate::accounts::AccountSummary>,
+    /// F07：当前生效账号的稳定本地 key；未登录时为 None。
+    #[serde(default)]
+    pub current_account_key: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
