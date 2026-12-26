@@ -11,6 +11,7 @@ import { pickDirectory } from '../../api/client';
 import { formatGb } from '../../utils/format';
 import { validateConcurrency } from '../../utils/downloadMeta';
 import { parseIpcError } from '../../utils/error';
+import PreventSleepSetting from '../../features/prevent-sleep/PreventSleepSetting.vue';
 import type { TransferSettings } from '../../types/api';
 
 const props = defineProps<{ open: boolean }>();
@@ -303,6 +304,8 @@ async function save() {
         <label class="limit-item">下载限速（KB/s，0 不限速）<input v-model="form.downloadLimitKb" type="number" min="0" class="input limit-input" /></label>
         <p v-if="ulLimitErr || dlLimitErr" class="error-text">{{ ulLimitErr || dlLimitErr }}</p>
       </section>
+
+      <PreventSleepSetting />
 
       <div v-if="confirmDiscard" class="discard-bar" role="alert">
         <span>有未保存的更改，确定放弃并关闭吗？</span>

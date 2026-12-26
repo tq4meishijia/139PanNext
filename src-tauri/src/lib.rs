@@ -2,6 +2,7 @@ pub mod ai;
 pub mod aria2;
 pub mod commands;
 pub mod credential;
+pub mod features;
 pub mod login;
 pub mod path_utils;
 pub mod protocol;
@@ -110,6 +111,8 @@ pub fn run() {
             commands::native::get_security_info,
             commands::native::get_app_paths,
             commands::native::app_version,
+            features::prevent_sleep::prevent_sleep_get_status,
+            features::prevent_sleep::prevent_sleep_set_enabled,
         ])
         .setup(|app| {
             let state = AppState::init(app_data_dir_path(app));
@@ -179,6 +182,13 @@ pub fn run() {
             if !cleaned.swap(true, std::sync::atomic::Ordering::SeqCst) {
                 if let Some(st) = handle.try_state::<Arc<AppState>>() {
                     let _ = tauri::async_runtime::block_on(st.aria2.shutdown_clean());
+                    // F21：退出时无条件复位本进程的“阻止系统空闲睡眠”，并等待专用管理线程确认。
+                    let released = st
+                        .prevent_sleep
+                        .release_blocking(crate::features::prevent_sleep::RELEASE_TIMEOUT);
+                    if !released {
+                        eprintln!("[prevent-sleep] 退出时未能确认复位系统空闲阻止（见 last_error）；管理线程退出/进程终止后请求随之释放");
+                    }
                 }
             }
         }

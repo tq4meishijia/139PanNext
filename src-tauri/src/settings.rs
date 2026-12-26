@@ -31,10 +31,14 @@ pub struct PersistedSettings {
     pub max_download_bps: u64,
     #[serde(default, rename = "last_account", alias = "lastAccount")]
     pub last_account: String,
+    /// F21：「传输时阻止系统空闲睡眠」开关，默认开启；旧配置缺省时也视为开启。
+    #[serde(default = "default_true")]
+    pub prevent_sleep: bool,
 }
 
 fn default_type() -> String { "personal_new".into() }
 fn default_client_type() -> String { "web".into() }
+fn default_true() -> bool { true }
 
 impl Default for PersistedSettings {
     fn default() -> Self {
@@ -50,6 +54,7 @@ impl Default for PersistedSettings {
             max_upload_bps: 0,
             max_download_bps: 0,
             last_account: String::new(),
+            prevent_sleep: true,
         }
     }
 }

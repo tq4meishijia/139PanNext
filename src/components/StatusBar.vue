@@ -6,6 +6,7 @@ import { useFilesStore, DOMAIN_LABELS } from '../stores/files';
 import { useDownloadStore } from '../stores/downloads';
 import { useTransferStore } from '../stores/transfers';
 import { authApi } from '../api/auth';
+import PreventSleepIndicator from '../features/prevent-sleep/PreventSleepIndicator.vue';
 import pkg from '../../package.json';
 
 const ui = useUiStore();
@@ -50,6 +51,7 @@ const domainLabel = computed(() => DOMAIN_LABELS[files.state.domain]);
       <span :title="auth.state.status?.personalHost || domainLabel">{{ domainLabel }} · {{ hostShort }}</span>
     </div>
     <div class="sb-right">
+      <PreventSleepIndicator />
       <button type="button" class="sb-login-btn" @click="auth.openLoginDialog()">
         <span class="sb-dot" :class="{ online: auth.loggedIn.value }" />
         <span>{{ auth.loggedIn.value ? `已登录 ${auth.accountMasked.value}` : '未登录' }}</span>
