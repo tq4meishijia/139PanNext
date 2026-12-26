@@ -39,6 +39,15 @@ const state = reactive<AuthState>({
 let listenersStarted = false;
 const unlisteners: UnlistenFn[] = [];
 let onLoginSuccessCallbacks: Array<() => void | Promise<void>> = [];
+let lastNotifiedLoginAccount = '';
+
+async function notifyLoginSuccessOnce(): Promise<void> {
+  const account = state.status?.account || state.status?.accountMasked || '';
+  const key = account || '__logged_in__';
+  if (lastNotifiedLoginAccount === key) return;
+  lastNotifiedLoginAccount = key;
+  for (const cb of onLoginSuccessCallbacks) await cb();
+}
 
 export function onAuthLoginSuccess(cb: () => void | Promise<void>): void {
   onLoginSuccessCallbacks.push(cb);
@@ -56,7 +65,7 @@ async function handleProgressUpdate(p: LoginProgress): Promise<void> {
     state.loginError = '';
     state.loginDialogOpen = false;
     useUiStore().pushToast({ type: 'success', message: '登录成功' });
-    for (const cb of onLoginSuccessCallbacks) await cb();
+    await notifyLoginSuccessOnce();
     return;
   }
   if (wasRunning && !p.running && !p.done && p.error) {
@@ -101,7 +110,7 @@ export function useAuthStore() {
     state.smsMessage = '';
     state.riskCode = '';
     await fetchQuota();
-    for (const cb of onLoginSuccessCallbacks) await cb();
+    await notifyLoginSuccessOnce();
   };
 
   const openLoginDialog = (tab?: LoginTabKey) => {

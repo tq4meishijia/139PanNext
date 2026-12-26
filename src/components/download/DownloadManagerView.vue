@@ -196,7 +196,6 @@ async function openLocal(task: DownloadTask) {
     <div class="table-area">
       <table class="dl-table" role="table" aria-label="下载任务列表">
         <colgroup>
-          <col style="width: 36px" />
           <col style="width: auto" />
           <col style="width: 156px" />
           <col style="width: 168px" />
@@ -206,7 +205,6 @@ async function openLocal(task: DownloadTask) {
         </colgroup>
         <thead>
           <tr>
-            <th style="text-align: center"><input type="checkbox" aria-label="全选任务" /></th>
             <th>名称</th>
             <th style="text-align: right; padding-right: 16px">大小</th>
             <th>进度</th>

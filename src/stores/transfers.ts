@@ -25,6 +25,7 @@ const state = reactive<TransferState>({
 });
 
 let started = false;
+let transfersEventVersion = 0;
 const unlisteners: UnlistenFn[] = [];
 
 export function useTransferStore() {
@@ -59,9 +60,21 @@ export function useTransferStore() {
     else state.uploadTasks.unshift(task);
   };
 
+  const applySnapshot = (tasks: TransferTask[], versionBefore: number) => {
+    if (transfersEventVersion === versionBefore) {
+      state.uploadTasks = tasks;
+      return;
+    }
+    // 快照拉取期间已有 transfer://updated 事件到达：只补充事件未覆盖的任务，避免快照回滚最新进度。
+    for (const task of tasks) {
+      if (!state.uploadTasks.some((t) => t.id === task.id)) state.uploadTasks.push(task);
+    }
+  };
+
   const loadAll = async () => {
+    const versionBefore = transfersEventVersion;
     try {
-      state.uploadTasks = await transfersApi.listTransfers();
+      applySnapshot(await transfersApi.listTransfers(), versionBefore);
     } catch {
       // backend may not be ready in preview
     }
@@ -71,13 +84,21 @@ export function useTransferStore() {
     if (started) return;
     started = true;
     state.loading = true;
-    await loadAll();
-    state.loading = false;
+    // 先注册事件监听，避免 init 期间到达的 transfer://updated 被漏掉；
+    // 再用单调版本防止较慢的 listTransfers 快照回滚更新的事件状态。
     unlisteners.push(
       await listenSafe<TransferUpdatedPayload>('transfer://updated', (payload) => {
-        if (payload && payload.task) mergeTask(payload.task);
+        if (payload && payload.task) {
+          transfersEventVersion += 1;
+          mergeTask(payload.task);
+        }
       }),
     );
+    try {
+      await loadAll();
+    } finally {
+      state.loading = false;
+    }
   };
 
   const dispose = () => {

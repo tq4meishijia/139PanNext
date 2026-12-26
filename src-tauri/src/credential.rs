@@ -8,7 +8,7 @@ use crate::protocol::sign::make_auth;
 const ENTROPY: &[u8] = b"139PanNext.v1.dpapi";
 pub const CREDENTIAL_FILENAME: &str = "credential.bin";
 
-#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[derive(Clone, Serialize, Deserialize, Default)]
 pub struct StoredCredential {
     #[serde(default)]
     pub authorization: String,
@@ -147,9 +147,21 @@ pub fn atomic_write_bytes(path: &Path, data: &[u8]) -> Result<(), String> {
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent).map_err(|e| format!("创建目录失败：{e}"))?;
     }
-    let tmp = path.with_extension(format!("tmp-{}", std::process::id()));
+    // 唯一临时文件名 + create_new，避免凭据与设置并发写入同一 tmp-<pid> 互相截断。
+    let mut tmp = path.with_extension(format!("tmp-{}-{}", std::process::id(), crate::protocol::sign::rand_str(12)));
+    let mut attempt = 0u32;
+    let mut f = loop {
+        let create = std::fs::OpenOptions::new().write(true).create_new(true).open(&tmp);
+        match create {
+            Ok(f) => break f,
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists && attempt < 8 => {
+                attempt += 1;
+                tmp = path.with_extension(format!("tmp-{}-{}-{}", std::process::id(), crate::protocol::sign::rand_str(12), attempt));
+            }
+            Err(e) => return Err(format!("创建临时文件失败：{e}")),
+        }
+    };
     {
-        let mut f = std::fs::File::create(&tmp).map_err(|e| format!("创建临时文件失败：{e}"))?;
         use std::io::Write;
         f.write_all(data).map_err(|e| format!("写入临时文件失败：{e}"))?;
         f.sync_all().ok();

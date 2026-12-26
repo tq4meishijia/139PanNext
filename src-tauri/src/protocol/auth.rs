@@ -59,8 +59,9 @@ impl CmccClient {
         };
         if tag("return") == "0" && !tag("token").is_empty() {
             let mut d = self.data.write();
-            d.authorization = make_auth(&d.account.clone(), &tag("token"));
-            d.account = parts[1].to_string();
+            let account = parts[1].to_string();
+            d.authorization = make_auth(&account, &tag("token"));
+            d.account = account;
             true
         } else {
             false

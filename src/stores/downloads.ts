@@ -13,6 +13,8 @@ import type { UnlistenFn } from '@tauri-apps/api/event';
 
 export type DownloadFilter = 'all' | 'active' | 'complete' | 'error';
 
+let downloadsEventVersion = 0;
+
 interface DownloadState {
   tasks: DownloadTask[];
   loading: boolean;
@@ -22,7 +24,6 @@ interface DownloadState {
   restarting: boolean;
   filter: DownloadFilter;
   searchQuery: string;
-  selectedGids: string[];
 }
 
 const state = reactive<DownloadState>({
@@ -34,7 +35,6 @@ const state = reactive<DownloadState>({
   restarting: false,
   filter: 'all',
   searchQuery: '',
-  selectedGids: [],
 });
 
 let started = false;
@@ -108,8 +108,22 @@ export function useDownloadStore() {
     if (started) return;
     started = true;
     state.loading = true;
+    // 先注册事件监听，避免 init 期间到达的 download://updated 被漏掉；
+    // 并用单调版本防止较慢的 listDownloads 快照回滚更新的事件状态。
+    unlisteners.push(
+      await listenSafe<DownloadTask[] | { tasks: DownloadTask[] }>('download://updated', (payload) => {
+        const arr = Array.isArray(payload) ? payload : payload.tasks;
+        if (Array.isArray(arr)) {
+          downloadsEventVersion += 1;
+          state.tasks = arr;
+          state.connectionLost = false;
+        }
+      }),
+      await listenSafe<DownloadEngineStatus>('download://status', (st) => applyEngineStatus(st)),
+    );
     try {
-      state.tasks = await downloadsApi.listDownloads();
+      const tasks = await downloadsApi.listDownloads();
+      if (downloadsEventVersion === 0) state.tasks = tasks;
     } catch (e) {
       markAria2Error(e);
     } finally {
@@ -125,16 +139,6 @@ export function useDownloadStore() {
         state.connectionLost = true;
       }
     }
-    unlisteners.push(
-      await listenSafe<DownloadTask[] | { tasks: DownloadTask[] }>('download://updated', (payload) => {
-        const arr = Array.isArray(payload) ? payload : payload.tasks;
-        if (Array.isArray(arr)) {
-          state.tasks = arr;
-          state.connectionLost = false;
-        }
-      }),
-      await listenSafe<DownloadEngineStatus>('download://status', (st) => applyEngineStatus(st)),
-    );
   };
 
   const dispose = () => {
@@ -144,7 +148,9 @@ export function useDownloadStore() {
 
   const refreshTasks = async () => {
     try {
-      state.tasks = await downloadsApi.listDownloads();
+      const before = downloadsEventVersion;
+      const tasks = await downloadsApi.listDownloads();
+      if (downloadsEventVersion === before) state.tasks = tasks;
     } catch (e) {
       markAria2Error(e);
     }

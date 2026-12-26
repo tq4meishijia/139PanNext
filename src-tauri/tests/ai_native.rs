@@ -13,7 +13,7 @@ fn argv(items: &[&str]) -> Vec<String> {
 }
 
 fn test_dir(tag: &str) -> std::path::PathBuf {
-    std::env::temp_dir().join(format!("pannext-ai-{tag}-{}", std::process::id()))
+    std::env::current_dir().unwrap().join(format!("ai-native-test-{tag}-{}", std::process::id()))
 }
 
 #[test]

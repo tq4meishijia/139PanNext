@@ -16,7 +16,7 @@
 | `tests/vectors/protocol_vectors.json` | UTF-8、`ensure_ascii=False`、`indent=2`、以换行结尾；`meta.count` 与实际条数一致；全局 `id` 唯一 |
 | `scripts/verify_vectors.py` | 离线/CI 自检：结构、最小条数、必需子操作覆盖、合成凭据检查，并逐条重新调用 Python 函数确认 `expected` 自洽；可选比对 Rust 输出 |
 | `docs/QA_PLAN.md` | 分层测试矩阵、跨语言 runner 契约、验收裁决口径、已知边界披露模板 |
-| `scripts/test_ai_native.py` | AI 原生 CLI/MCP/Skill 全量回归（186 项断言，纯标准库 + 本地 HTTP 夹具） |
+| `scripts/test_ai_native.py` | AI 原生 CLI/MCP/Skill 全量回归（186 项报告断言，纯标准库 + 本地 HTTP 夹具） |
 | `src-tauri/tests/ai_native.rs` | AI 能力层与 MCP 协议帧 Rust 集成测试（8 项） |
 
 ### 1.2 生成、自检、Rust 对拍命令

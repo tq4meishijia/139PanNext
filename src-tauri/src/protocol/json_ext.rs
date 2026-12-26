@@ -33,9 +33,10 @@ pub fn cookie_dict(cookie_str: &str) -> IndexMap<String, String> {
     out
 }
 
-pub fn mail_xml_field(_name: &str, value: &str) -> String {
-    let esc = xml_escape(value);
-    format!("<string name=\"{esc}\">{esc}</string>")
+pub fn mail_xml_field(name: &str, value: &str) -> String {
+    let name_esc = xml_escape(name);
+    let value_esc = xml_escape(value);
+    format!("<string name=\"{name_esc}\">{value_esc}</string>")
 }
 
 fn xml_escape(s: &str) -> String {

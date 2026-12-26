@@ -166,7 +166,15 @@ fn make_client(base_url: &str, http: Arc<HttpClients>) -> CmccClient {
 fn temp_dir_for_l0(tag: &str) -> PathBuf {
     let p = std::env::temp_dir().join(format!("pannext-l0-{tag}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&p);
-    std::fs::create_dir_all(&p).unwrap();
+    if let Err(e) = std::fs::create_dir_all(&p) {
+        if e.kind() == std::io::ErrorKind::PermissionDenied {
+            let fallback = std::env::current_dir().unwrap().join(format!("pannext-l0-{tag}-{}", std::process::id()));
+            let _ = std::fs::remove_dir_all(&fallback);
+            std::fs::create_dir_all(&fallback).unwrap();
+            return fallback;
+        }
+        panic!("create temp dir: {e}");
+    }
     p
 }
 
@@ -438,7 +446,7 @@ async fn run_upload_case(mode: usize) -> (pannext_lib::types::TransferTask, Arc<
 }
 
 fn assert_clean_dir(p: &std::path::Path) {
-    assert!(p.starts_with(std::env::temp_dir()));
+    assert!(p.starts_with(std::env::temp_dir()) || p.starts_with(std::env::current_dir().unwrap()));
     assert!(p.file_name().unwrap().to_string_lossy().starts_with("pannext-l0-"));
 }
 
@@ -487,6 +495,7 @@ async fn u21_scheduler_dynamic_concurrency_and_state_machine() {
         match req.path.as_str() {
             "/file/create" => MockResp::json(json!({"code":"0000","data":{"fileId":"F","uploadId":"U","partInfos":[{"partNumber":1,"uploadUrl":"SELF/slowput"}]}})),
             "/slowput" => MockResp::json(json!({"ok":true})),
+            "/file/getUploadUrl" => MockResp::json(json!({"code":"0000","data":{"partInfos":[{"partNumber":1,"uploadUrl":"SELF/slowput"}]}})),
             _ => MockResp::json(json!({"code":"0000"})),
         }
     })).await;
@@ -564,4 +573,105 @@ fn mgr_settings(mgr: &UploadManager) -> TransferSettings {
         max_upload_bps: 0,
         max_download_bps: 0,
     }
+}
+
+/// 回归：strip_basic 对任意 UTF-8 输入不得 panic（含多字节字符位于第 6 字节处）。
+#[test]
+fn regression_strip_basic_utf8_no_panic() {
+    use pannext_lib::protocol::sign::strip_basic;
+    assert_eq!(strip_basic("Basic dG9rZW4="), "dG9rZW4=");
+    assert_eq!(strip_basic("bAsIc  abc  "), "abc");
+    assert_eq!(strip_basic("中é汉"), "中é汉");
+    assert_eq!(strip_basic("a中é汉"), "a中é汉");
+    assert_eq!(strip_basic("Basic 中é汉"), "中é汉");
+    assert_eq!(strip_basic("Basic"), "Basic");
+}
+
+/// 回归：短信 XML 字段名与字段值必须分离，且转义正确。
+#[test]
+fn regression_mail_xml_field_name_and_value() {
+    use pannext_lib::protocol::json_ext::mail_xml_field;
+    assert_eq!(
+        mail_xml_field("account", "13800138000"),
+        "<string name=\"account\">13800138000</string>"
+    );
+    assert_eq!(
+        mail_xml_field("code", "<&>"),
+        "<string name=\"code\">&lt;&amp;&gt;</string>"
+    );
+}
+
+/// 回归：分享 FileItem.id 仅含纯 caId/coId，绝不携带 linkId 或提取码。
+#[tokio::test]
+async fn regression_share_file_ids_never_leak_password() {
+    let key_hex = SHARE_AES_KEY_HEX.to_string();
+    let key = hex::decode(&key_hex).unwrap();
+    let dl_key = key.clone();
+    let server = start_mock(Arc::new(move |req: &MockReq| {
+        // 与 u13 相同的 AES-CBC 加密响应封装
+        let raw = b64decode_py(&String::from_utf8(req.body.clone()).unwrap()).unwrap();
+        let plain = aes_cbc_decrypt(&raw[16..], &key, &raw[..16]).unwrap();
+        let body_str = String::from_utf8(plain).unwrap();
+        assert!(body_str.contains("\"linkID\":\"SHARE123\""), "分享请求应携带 linkID: {body_str}");
+        assert!(body_str.contains("\"passwd\":\"SECRET\""), "分享请求应携带 passwd: {body_str}");
+        let resp = json!({
+            "code": "0000",
+            "data": {
+                "caLst": [{"caId": "CA1", "caName": "FolderA", "udTime": "1"}],
+                "coLst": [{"coId": "CO1", "coName": "FileA", "coSize": 12, "udTime": "1"}]
+            }
+        });
+        let mut iv = [0u8; 16];
+        for i in 0..16 { iv[i] = i as u8 + 1; }
+        let ct = aes_cbc_encrypt(&resp.to_string().into_bytes(), &key, &iv).unwrap();
+        let mut pack = iv.to_vec();
+        pack.extend_from_slice(&ct);
+        MockResp {
+            status: 200,
+            body: base64::Engine::encode(&base64::engine::general_purpose::STANDARD, &pack).into_bytes(),
+            headers: vec![("Content-Type".into(), "text/plain".into())],
+        }
+    })).await;
+    let mut seed = SessionData { authorization: "SYNTH".into(), account: "13800138000".into(), ..SessionData::default() };
+    seed.share_session = Some(pannext_lib::protocol::client::ShareSession {
+        mock_share_base_url: server.base.clone(),
+        ..Default::default()
+    });
+    let client = CmccClient::new(seed, Arc::new(HttpClients::new()));
+    let items = client.share_list("SHARE123", "SECRET", "root").await.unwrap();
+    assert_eq!(items.len(), 2);
+    for it in &items {
+        assert!(!it.id.contains("SECRET"), "FileItem.id 泄露提取码: {}", it.id);
+        assert!(!it.id.contains("SHARE123"), "FileItem.id 泄露 linkId: {}", it.id);
+    }
+    assert_eq!(items[0].id, "CA1");
+    assert_eq!(items[1].id, "CO1");
+    assert_eq!(client.data.read().share_session.as_ref().unwrap().password, "SECRET");
+    // 用纯 coId 换取直链：验证会话凭据会把 linkID/passwd 回填到分享下载请求。
+    let dl_server = start_mock(Arc::new(move |req: &MockReq| {
+        let raw = b64decode_py(&String::from_utf8(req.body.clone()).unwrap()).unwrap();
+        let plain = aes_cbc_decrypt(&raw[16..], &dl_key, &raw[..16]).unwrap();
+        let body_str = String::from_utf8(plain).unwrap();
+        assert!(body_str.contains("\"linkID\":\"SHARE123\""), "直链请求缺少会话 linkID: {body_str}");
+        assert!(body_str.contains("\"passwd\":\"SECRET\""), "直链请求缺少会话密码: {body_str}");
+        let has_co_id = body_str.contains("\"contentId\":\"CO1\"") || body_str.contains("\"coIDLst\":{\"item\":[\"CO1\"]}");
+        assert!(has_co_id, "直链请求缺少 coId: {body_str}");
+        let resp = json!({"code":"0000","data":{"downloadURL":"https://cdn.example.com/file"}});
+        let mut iv = [0u8; 16];
+        for i in 0..16 { iv[i] = i as u8 + 1; }
+        let ct = aes_cbc_encrypt(&resp.to_string().into_bytes(), &dl_key, &iv).unwrap();
+        let mut pack = iv.to_vec();
+        pack.extend_from_slice(&ct);
+        MockResp {
+            status: 200,
+            body: base64::Engine::encode(&base64::engine::general_purpose::STANDARD, &pack).into_bytes(),
+            headers: vec![("Content-Type".into(), "text/plain".into())],
+        }
+    })).await;
+    {
+        let mut d = client.data.write();
+        if let Some(s) = d.share_session.as_mut() { s.mock_share_base_url = dl_server.base.clone(); }
+    }
+    let url = client.share_download_url("", "", "CO1").await.unwrap();
+    assert_eq!(url, "https://cdn.example.com/file");
 }

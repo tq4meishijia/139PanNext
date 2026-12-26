@@ -53,6 +53,17 @@ const ulConcErr = computed(() => {
   return r.ok ? '' : r.error;
 });
 
+function validateLimitKb(field: 'uploadLimitKb' | 'downloadLimitKb'): string {
+  const raw = form[field].trim();
+  if (raw === '') return '限速不能为空，0 表示不限速';
+  const num = Number(raw);
+  if (!Number.isFinite(num) || num < 0 || !Number.isInteger(num)) return '限速必须为非负整数（KB/s）';
+  if (num > 1024 * 1024) return '限速不能超过 1048576 KB/s';
+  return '';
+}
+const ulLimitErr = computed(() => validateLimitKb('uploadLimitKb'));
+const dlLimitErr = computed(() => validateLimitKb('downloadLimitKb'));
+
 watch(
   () => props.open,
   async (o) => {
@@ -62,6 +73,7 @@ watch(
       securityNote.value = '';
       nativeApi.getSecurityInfo().then((info) => {
         if (info.legacyPlaintextExists) securityNote.value = '安全提示：检测到旧版 ~/.cmcc139.json，本应用只读兼容且绝不修改它。';
+        if (info.settingsCorruptRecovered) securityNote.value = '安全提示：settings.json 已损坏，原文件已备份并恢复默认设置，请重新确认下载目录与并发配置。';
       }).catch(() => {});
       void nativeApi.getAppPaths().then((p) => {
         if (p.appDataDir) securityNote.value = securityNote.value || `配置目录：${p.appDataDir}`;
@@ -163,8 +175,13 @@ async function save() {
     saveError.value = dlConcErr.value || ulConcErr.value;
     return;
   }
+  if (dlLimitErr.value || ulLimitErr.value) {
+    saveError.value = dlLimitErr.value || ulLimitErr.value;
+    return;
+  }
   saving.value = true;
   try {
+    // 仅当下载目录实际发生变更时才做路径校验，允许只修改并发或限速。
     const ok = await doValidatePath();
     if (!ok) {
       ui.pushToast({ type: 'warning', message: `路径校验未通过：${pathMsg.value}` });
@@ -284,6 +301,7 @@ async function save() {
       <section class="limit-block">
         <label class="limit-item">上传限速（KB/s，0 不限速）<input v-model="form.uploadLimitKb" type="number" min="0" class="input limit-input" /></label>
         <label class="limit-item">下载限速（KB/s，0 不限速）<input v-model="form.downloadLimitKb" type="number" min="0" class="input limit-input" /></label>
+        <p v-if="ulLimitErr || dlLimitErr" class="error-text">{{ ulLimitErr || dlLimitErr }}</p>
       </section>
 
       <div v-if="confirmDiscard" class="discard-bar" role="alert">

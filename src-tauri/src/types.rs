@@ -269,6 +269,8 @@ pub struct SecurityInfo {
     pub storage_mode: String,
     pub credential_path: String,
     pub legacy_plaintext_exists: bool,
+    #[serde(default)]
+    pub settings_corrupt_recovered: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

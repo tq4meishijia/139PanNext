@@ -181,7 +181,7 @@
     "localHttpSelftest": "\"C:/tmp/cmcc139-setup/venv-e2e/Scripts/python.exe\" -B tests/e2e/local_http.py --selftest"
   },
   "prerequisites": [
-    "后端 src-tauri 完成编译并产出含全部 47 个 IPC 命令与内建 aria2 的可执行文件",
+    "后端 src-tauri 完成编译并产出含全部 49 个 IPC 命令与内建 aria2 的可执行文件",
     "前端完成编译且 DESIGN.md §7 固定 data-testid 在真实 DOM 渲染（当前缺失清单仅反映构建前快照）",
     "应用使用独立测试配置环境运行，但 ~/.cmcc139.json 已存在可导入账号且运行前后 mtime/size/SHA256 不变",
     "本机 Windows 桌面会话已登录、aria2c.exe 随包可用、无全局代理劫持 127.0.0.1（脚本 CDP/本地 HTTP 显式 ProxyHandler({})）",

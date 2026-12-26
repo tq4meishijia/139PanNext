@@ -3,6 +3,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use parking_lot::RwLock;
+use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 
 use crate::types::{FileItem, Quota};
@@ -19,6 +20,15 @@ pub struct HttpClients {
     pub mail_no_redirect: reqwest::Client,
     pub obs: reqwest::Client,
     pub local: reqwest::Client,
+}
+
+/// 分享会话凭据（linkId + 提取码），仅驻留进程内存，不进入文件列表或 IPC。
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+pub struct ShareSession {
+    pub link_id: String,
+    pub password: String,
+    #[serde(skip)]
+    pub mock_share_base_url: String,
 }
 
 impl HttpClients {
@@ -65,6 +75,7 @@ pub struct SessionData {
     pub cache_epoch: u64,
     pub quota_cache: Option<Quota>,
     pub username: String,
+    pub share_session: Option<ShareSession>,
 }
 
 impl Default for SessionData {
@@ -86,17 +97,47 @@ impl Default for SessionData {
             cache_epoch: 0,
             quota_cache: None,
             username: String::new(),
+            share_session: None,
         }
     }
 }
 
 impl SessionData {
+    pub fn set_share_session(&mut self, link_id: String, password: String) {
+        self.share_session = Some(ShareSession { link_id, password, ..Default::default() });
+    }
+    pub fn clear_share_session(&mut self) {
+        self.share_session = None;
+    }
     /// Invalidate cached directory listings and bump the epoch. In-flight list
     /// requests capture the epoch before their HTTP call and must NOT write a
     /// stale pre-invalidation snapshot back into the cache after it completes.
     pub fn invalidate_dir_cache(&mut self) {
         self.dir_cache.clear();
         self.cache_epoch = self.cache_epoch.wrapping_add(1);
+    }
+}
+
+impl CmccClient {
+    /// 记录当前分享会话，使纯 caId 的分享 FileItem.id 也能换取直链。
+    fn remember_share_session(&self, link_id: &str, password: &str, mock_base: Option<&str>) {
+        if link_id.trim().is_empty() { return; }
+        let link_id = link_id.trim().to_string();
+        let password = password.trim().to_string();
+        let mut d = self.data.write();
+        let should_set = d.share_session.as_ref()
+            .map(|s| s.link_id != link_id || s.password != password)
+            .unwrap_or(true);
+        if should_set {
+            let mut session = ShareSession { link_id, password, ..Default::default() };
+            if let Some(prev) = d.share_session.as_ref() {
+                session.mock_share_base_url = prev.mock_share_base_url.clone();
+            }
+            if let Some(base) = mock_base {
+                session.mock_share_base_url = base.to_string();
+            }
+            d.share_session = Some(session);
+        }
     }
 }
 
@@ -299,11 +340,7 @@ impl CmccClient {
         let d = data_or_empty(&resp);
         let total_mb = v_f64(obj_get(d, "diskSize"));
         let free_mb = v_f64(obj_get(d, "freeDiskSize"));
-        let q = Quota {
-            total: (total_mb * 1048576.0).max(0.0) as u64,
-            free: (free_mb * 1048576.0).max(0.0) as u64,
-            used: ((total_mb - free_mb).max(0.0)) as u64 * 1048576,
-        };
+        let q = quota_from_mb(total_mb, free_mb);
         self.data.write().quota_cache = Some(q.clone());
         Ok(q)
     }
@@ -553,6 +590,7 @@ impl CmccClient {
     }
 
     pub async fn share_list(&self, link_id: &str, password: &str, node_id: &str) -> Result<Vec<FileItem>, ApiError> {
+        self.remember_share_session(link_id, password, None);
         let body = json!({"getOutLinkInfoReq": {
             "account": self.account(), "linkID": link_id, "passwd": password, "pCaID": node_id
         }});
@@ -564,7 +602,7 @@ impl CmccClient {
                 let cid = v_str(c.get("caId"));
                 if cid.is_empty() { continue; }
                 out.push(FileItem {
-                    id: format!("{link_id}|{password}|{cid}"),
+                    id: cid.clone(),
                     name: v_str(c.get("caName")), size: 0, is_dir: true,
                     created: String::new(), updated: v_str(c.get("udTime")),
                     thumb: String::new(), path: Some(node_id.to_string()), md5: None,
@@ -576,7 +614,7 @@ impl CmccClient {
                 let cid = v_str(c.get("coId"));
                 if cid.is_empty() { continue; }
                 out.push(FileItem {
-                    id: format!("{link_id}|{password}|{cid}"),
+                    id: cid.clone(),
                     name: v_str(c.get("coName")), size: v_u64(c.get("coSize")), is_dir: false,
                     created: String::new(), updated: v_str(c.get("udTime")),
                     thumb: String::new(), path: Some(node_id.to_string()), md5: None,
@@ -626,7 +664,11 @@ impl CmccClient {
         if !auth.is_empty() {
             headers.push(("Authorization".into(), format!("Basic {}", super::sign::strip_basic(&auth))));
         }
-        let raw = self.encrypted_post_raw(&format!("{SHARE_BASE_URL}{pathname}"), &body, headers, SHARE_AES_KEY_HEX).await?;
+        let base = self.data.read().share_session.as_ref()
+            .map(|s| s.mock_share_base_url.clone())
+            .filter(|u| !u.is_empty())
+            .unwrap_or_else(|| SHARE_BASE_URL.to_string());
+        let raw = self.encrypted_post_raw(&format!("{base}{pathname}"), &body, headers, SHARE_AES_KEY_HEX).await?;
         let obj: Value = serde_json::from_slice(&raw).map_err(|_| ApiError::business("分享接口响应非 JSON"))?;
         let code = normalize_code(obj.get("code"));
         if obj.get("success") == Some(&Value::Bool(false)) || !["0000", "0", "S_OK"].contains(&code.as_str()) {
@@ -638,6 +680,14 @@ impl CmccClient {
     }
 
     pub async fn share_download_url(&self, link_id: &str, password: &str, co_id: &str) -> Result<String, ApiError> {
+        self.remember_share_session(link_id, password, None);
+        let (link_id, password) = if link_id.is_empty() {
+            self.data.read().share_session.as_ref()
+                .map(|s| (s.link_id.clone(), s.password.clone()))
+                .unwrap_or_default()
+        } else {
+            (link_id.to_string(), password.to_string())
+        };
         let resp = self.share_post("/richlifeApp/devapp/IOutLink/getContentInfoFromOutLink", json!({
             "getContentInfoFromOutLinkReq": {
                 "contentId": co_id, "linkID": link_id, "passwd": password, "account": self.account()
@@ -714,12 +764,24 @@ impl CmccClient {
                 v_str(data_or_empty(&resp).get("downloadURL"))
             }
             "share" => {
-                let mut segs = fid.splitn(3, '|');
-                let lid = segs.next().unwrap_or("");
-                let pwd = segs.next().unwrap_or("");
-                let coid = segs.next().unwrap_or("");
-                if coid.is_empty() { return Err(ApiError::business("分享文件 ID 格式无效")); }
-                self.share_download_url(lid, pwd, coid).await?
+                // 分享 FileItem.id 只保存纯 caId/coId，linkId 与密码保存在客户端会话中，
+                // 避免分享密码经 IPC/缓存明文泄露。
+                let (lid, pwd, coid) = if let Some((l, p, c)) = fid.split_once('|').and_then(|(l, rest)| rest.split_once('|').map(|(p, c)| (l, p, c))) {
+                    // 兼容旧版复合 FileItem.id（linkId|password|coId）。
+                    (l.to_string(), p.to_string(), c.to_string())
+                } else {
+                    let (lid, pwd) = self.data.read().share_session.as_ref()
+                        .map(|s| (s.link_id.clone(), s.password.clone()))
+                        .unwrap_or_default();
+                    if lid.is_empty() {
+                        return Err(ApiError::business("请先打开分享链接后再获取直链"));
+                    }
+                    (lid, pwd, fid.to_string())
+                };
+                if coid.is_empty() {
+                    return Err(ApiError::business("分享文件 ID 格式无效"));
+                }
+                self.share_download_url(&lid, &pwd, &coid).await?
             }
             _ => return Err(ApiError::business("不支持的存储域类型")),
         };
@@ -867,4 +929,26 @@ fn split_share_folder(folder_id: &str) -> (String, Option<String>, Option<String
         return (ca, None, None);
     }
     (if folder_id.is_empty() { "root".into() } else { folder_id.to_string() }, None, None)
+}
+
+fn quota_from_mb(total_mb: f64, free_mb: f64) -> Quota {
+    Quota {
+        total: (total_mb * 1048576.0).max(0.0) as u64,
+        free: (free_mb * 1048576.0).max(0.0) as u64,
+        used: ((total_mb - free_mb).max(0.0) * 1048576.0) as u64,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::quota_from_mb;
+
+    #[test]
+    fn quota_used_keeps_sub_mb_precision() {
+        // 旧实现先把 total_mb - free_mb 截断成整数 MB 后才乘 1048576，丢失亚 MB 用量。
+        let q = quota_from_mb(10.5, 9.25);
+        assert_eq!(q.total - q.free, q.used);
+        assert_eq!(q.used, (1.25 * 1048576.0) as u64);
+        assert_eq!(quota_from_mb(1.0, 2.0).used, 0);
+    }
 }

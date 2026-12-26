@@ -13,7 +13,7 @@ use crate::login::LoginManager;
 use crate::path_utils::validate_dir_common;
 use crate::protocol::client::{CmccClient, HttpClients, SessionData};
 use crate::protocol::sign::{auth_account, auth_expiry_ms};
-use crate::settings::{load_settings, save_settings, PersistedSettings};
+use crate::settings::{load_settings_with_status, save_settings, PersistedSettings};
 use crate::transfer::UploadManager;
 use crate::types::{AppStatus, TransferSettings};
 
@@ -22,6 +22,8 @@ pub struct AppState {
     pub settings_path: PathBuf,
     pub credential_path: PathBuf,
     pub settings: Mutex<PersistedSettings>,
+    /// settings.json 损坏并已备份回默认时置 true，供 get_security_info 大声告警。
+    pub settings_corrupt_recovered: bool,
     pub client: parking_lot::RwLock<CmccClient>,
     pub http: Arc<HttpClients>,
     pub login: Arc<LoginManager>,
@@ -34,7 +36,7 @@ impl AppState {
         std::fs::create_dir_all(&app_data_dir).ok();
         let settings_path = app_data_dir.join("settings.json");
         let credential_path = app_data_dir.join(CREDENTIAL_FILENAME);
-        let mut persisted = load_settings(&settings_path);
+        let (mut persisted, settings_corrupt_recovered) = load_settings_with_status(&settings_path);
         let vd = validate_dir_common(&persisted.default_download_dir);
         if vd.valid {
             persisted.default_download_dir = vd.normalized_path;
@@ -74,6 +76,7 @@ impl AppState {
             settings_path,
             credential_path,
             settings: Mutex::new(persisted),
+            settings_corrupt_recovered,
             client: RwLock::new(client),
             http,
             login,
@@ -183,6 +186,10 @@ impl AppState {
 
     pub async fn logout_all(&self) -> Result<(), String> {
         self.login.cancel_current();
+        // 登出开始时立即终止在途上传，避免凭据失效后的请求继续在途。
+        for (_, ctrl) in self.uploads.controls_snapshot() {
+            ctrl.cancel_all();
+        }
         let login_app_opt = { let guard = self.login.app.lock(); guard.clone() };
         if let Some(app) = login_app_opt {
             let app2 = app.clone();
@@ -207,6 +214,7 @@ impl AppState {
             d.group_host.clear();
             d.invalidate_dir_cache();
             d.quota_cache = None;
+            d.clear_share_session();
         }
         delete_credential_at(&self.app_data_dir)?;
         self.settings.lock().last_account.clear();

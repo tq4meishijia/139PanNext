@@ -23,15 +23,24 @@ use plan::{part_spec_to_json, plan_parts, PartSpec, ThrottleReader};
 
 const MAX_EXPAND_FILES: usize = 5000;
 
-struct TaskControl {
-    cancel: CancellationToken,
+pub struct TaskControl {
+    pub cancel: CancellationToken,
     pause_flag: AtomicBool,
-    interrupt_tx: tokio::sync::watch::Sender<u64>,
+    pub interrupt_tx: tokio::sync::watch::Sender<u64>,
+}
+
+impl TaskControl {
+    pub fn cancel_all(&self) {
+        self.cancel.cancel();
+        let _ = self.interrupt_tx.send(0);
+    }
 }
 
 struct TaskRecord {
     task: TransferTask,
     part_done: HashMap<u32, u64>,
+    /// 当前上传会话的 fileId/uploadId；暂停恢复必须复用同一会话，否则 complete 缺分片。
+    session: Option<(String, String)>,
     inflight: Arc<AtomicU64>,
     last_emit: Instant,
 }
@@ -77,6 +86,11 @@ impl UploadManager {
 
     pub fn list(&self) -> Vec<TransferTask> {
         self.tasks.lock().values().map(|r| r.task.clone()).collect()
+    }
+
+    /// 返回所有任务控制句柄（供登出时强制终止在途上传）。
+    pub fn controls_snapshot(&self) -> Vec<(String, Arc<TaskControl>)> {
+        self.controls.lock().iter().map(|(k, v)| (k.clone(), v.clone())).collect()
     }
 
     pub fn get_task(&self, id: &str) -> Option<TransferTask> {
@@ -139,6 +153,7 @@ impl UploadManager {
         }
         let remote = if remote_dir.trim().is_empty() { "/" } else { remote_dir.trim() }.to_string();
         let now = crate::protocol::now_ms();
+        static NEXT_SEQ: AtomicU64 = AtomicU64::new(1);
         let mut ids = Vec::with_capacity(expanded.len());
         let mut created_tasks = Vec::new();
         {
@@ -146,7 +161,8 @@ impl UploadManager {
             for (idx, path) in expanded.iter().enumerate() {
                 let size = std::fs::metadata(path).map(|m| m.len()).unwrap_or(0);
                 let name = path.file_name().map(|s| s.to_string_lossy().to_string()).unwrap_or_else(|| "upload".into());
-                let id = format!("up-{}-{}-{}", now, std::process::id(), idx);
+                let seq = NEXT_SEQ.fetch_add(1, Ordering::Relaxed);
+                let id = format!("up-{}-{}-{}-{}", now, std::process::id(), idx, seq);
                 let local_str = path.to_string_lossy().to_string();
                 let task = TransferTask {
                     id: id.clone(),
@@ -170,6 +186,7 @@ impl UploadManager {
                 map.insert(id.clone(), TaskRecord {
                     task: task.clone(),
                     part_done: HashMap::new(),
+                    session: None,
                     inflight: Arc::new(AtomicU64::new(0)),
                     last_emit: Instant::now(),
                 });
@@ -301,6 +318,7 @@ impl UploadManager {
             let mut m = self.tasks.lock();
             if let Some(rec) = m.get_mut(id) {
                 rec.part_done.clear();
+                rec.session = None;
                 rec.inflight.store(0, Ordering::Relaxed);
             }
         }
@@ -316,7 +334,12 @@ impl UploadManager {
     }
 
     pub fn clear_completed(&self) {
-        self.tasks.lock().retain(|_, r| !matches!(r.task.status, TransferStatus::Completed | TransferStatus::Failed | TransferStatus::Canceled));
+        let mut controls = self.controls.lock();
+        self.tasks.lock().retain(|id, r| {
+            let keep = !matches!(r.task.status, TransferStatus::Completed | TransferStatus::Failed | TransferStatus::Canceled);
+            if !keep { controls.remove(id); }
+            keep
+        });
     }
 
     pub fn spawn_scheduler(self: &Arc<Self>) {
@@ -460,29 +483,43 @@ impl UploadManager {
         let digest = sha256_file(&pb, &ctrl).await?;
         check_abort()?;
         let parts = plan_parts(total_size);
-        let first_batch: Vec<Value> = parts.iter().take(100).map(part_spec_to_json).collect();
         let host = client.personal_host();
         let file_name = pb.file_name().map(|s| s.to_string_lossy().to_string()).unwrap_or_else(|| "upload".into());
-        let create_body = serde_json::json!({
-            "contentHash": digest, "contentHashAlgorithm": "SHA256",
-            "contentType": "application/octet-stream", "parallelUpload": false,
-            "partInfos": first_batch, "size": total_size,
-            "parentFileId": parent_item.id, "name": file_name,
-            "type": "file", "fileRenameMode": "auto_rename",
-        });
-        let create_resp = client.signed_post(&format!("{host}/file/create"), Some(create_body), "创建上传任务", 60)
-            .await.map_err(|e| to_ipc_err(e))?;
-        let data = data_or_empty(&create_resp).clone();
-        let (file_id, upload_id, mut urls) = match parse_create_upload(&data) {
-            Ok(ParsedCreate::AlreadyDone) => {
-                // `exist: true` or `partInfos: null` (秒传命中): server already
-                // created the file instantly without uploadId; clear cache so UI
-                // reflects the new file on next listing.
-                client.clear_dir_cache();
-                return Ok(());
+        let existing_session = self.tasks.lock().get(id).and_then(|r| r.session.clone());
+        let (file_id, upload_id, mut urls) = if let Some((fid, uid)) = existing_session {
+            // 暂停/恢复复用原 fileId/uploadId，防止已传分片属于旧会话导致 complete 失败或文件残缺。
+            let first_batch: Vec<PartSpec> = parts.iter().take(100).cloned().collect();
+            let urls = fetch_part_urls(&client, &host, &fid, &uid, &first_batch).await?;
+            (fid, uid, urls)
+        } else {
+            let first_batch: Vec<Value> = parts.iter().take(100).map(part_spec_to_json).collect();
+            let create_body = serde_json::json!({
+                "contentHash": digest, "contentHashAlgorithm": "SHA256",
+                "contentType": "application/octet-stream", "parallelUpload": false,
+                "partInfos": first_batch, "size": total_size,
+                "parentFileId": parent_item.id, "name": file_name,
+                "type": "file", "fileRenameMode": "auto_rename",
+            });
+            let create_resp = client.signed_post(&format!("{host}/file/create"), Some(create_body), "创建上传任务", 60)
+                .await.map_err(|e| to_ipc_err(e))?;
+            let data = data_or_empty(&create_resp).clone();
+            match parse_create_upload(&data) {
+                Ok(ParsedCreate::AlreadyDone) => {
+                    // `exist: true` or `partInfos: null` (秒传命中): server already
+                    // created the file instantly without uploadId; clear cache so UI
+                    // reflects the new file on next listing.
+                    client.clear_dir_cache();
+                    return Ok(());
+                }
+                Ok(ParsedCreate::Multipart { file_id, upload_id, urls }) => {
+                    let mut m = self.tasks.lock();
+                    if let Some(rec) = m.get_mut(id) {
+                        rec.session = Some((file_id.clone(), upload_id.clone()));
+                    }
+                    (file_id, upload_id, urls)
+                }
+                Err(msg) => return Err(msg),
             }
-            Ok(ParsedCreate::Multipart { file_id, upload_id, urls }) => (file_id, upload_id, urls),
-            Err(msg) => return Err(msg),
         };
 
         let mut last_sample = (Instant::now(), 0u64);

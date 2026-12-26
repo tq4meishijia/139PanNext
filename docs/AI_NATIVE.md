@@ -37,7 +37,7 @@
 | `src-tauri/src/bin/pannext-cli.rs` | CLI 入口 |
 | `src-tauri/src/bin/pannext-mcp.rs` | MCP 入口 |
 | `src-tauri/tests/ai_native.rs` | 8 项 Rust 集成/二进制冒烟测试 |
-| `scripts/test_ai_native.py` | 186 项 CLI/MCP/Skill 全量回归脚本（本地 HTTP 夹具） |
+| `scripts/test_ai_native.py` | 186 项报告的 CLI/MCP/Skill 全量回归脚本（本地 HTTP 夹具） |
 | `skills/pannext/SKILL.md` | AI Skill（触发条件、工作流、工具选择、约束与示例） |
 | `docs/AI_NATIVE.md` | 本文档 |
 

@@ -87,20 +87,19 @@ impl PersistedSettings {
     }
 }
 
-pub fn load_settings(path: &Path) -> PersistedSettings {
+/// 加载设置并返回「是否发生损坏回退」标志，供上层大声告警，避免静默重置。
+pub fn load_settings_with_status(path: &Path) -> (PersistedSettings, bool) {
     if !path.exists() {
         let mut s = PersistedSettings::default();
         s.normalize();
         let _ = save_settings(path, &s);
-        return s;
+        return (s, false);
     }
     match std::fs::read_to_string(path) {
         Ok(text) => match serde_json::from_str::<PersistedSettings>(&text) {
             Ok(mut s) => {
                 s.normalize();
-                let mut out = s;
-                out.normalize();
-                out
+                (s, false)
             }
             Err(_) => {
                 let backup = path.with_file_name(format!("settings.json.corrupt-{}", chrono::Local::now().timestamp()));
@@ -108,15 +107,19 @@ pub fn load_settings(path: &Path) -> PersistedSettings {
                 let mut s = PersistedSettings::default();
                 s.normalize();
                 let _ = save_settings(path, &s);
-                s
+                (s, true)
             }
         },
         Err(_) => {
             let mut s = PersistedSettings::default();
             s.normalize();
-            s
+            (s, true)
         }
     }
+}
+
+pub fn load_settings(path: &Path) -> PersistedSettings {
+    load_settings_with_status(path).0
 }
 
 pub fn save_settings(path: &Path, settings: &PersistedSettings) -> Result<(), String> {

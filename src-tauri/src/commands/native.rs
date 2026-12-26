@@ -35,6 +35,7 @@ pub async fn get_security_info(state: State<'_, Arc<AppState>>) -> Result<Securi
         storage_mode: "dpapi".into(),
         credential_path: state.credential_path.to_string_lossy().to_string(),
         legacy_plaintext_exists: legacy_config_path().exists(),
+        settings_corrupt_recovered: state.settings_corrupt_recovered,
     })
 }
 

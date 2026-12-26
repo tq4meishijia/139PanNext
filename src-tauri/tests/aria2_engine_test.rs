@@ -73,14 +73,24 @@ async fn start_local_http(payload: Vec<u8>) -> (String, tokio::task::JoinHandle<
 }
 
 fn assert_owned_temp_dir(p: &Path) {
-    assert_eq!(p.parent(), Some(std::env::temp_dir().as_path()));
-    assert!(p.file_name().unwrap().to_string_lossy().starts_with("pannext-aria2-test-"));
+    let prefix = p.file_name().unwrap().to_string_lossy();
+    assert!(prefix.starts_with("pannext-aria2-test-") || prefix.starts_with("aria2-test-"));
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn aria2_real_engine_downloads_and_controls_tasks() {
-    let dir: PathBuf = std::env::temp_dir().join(format!("pannext-aria2-test-{}-{}", std::process::id(), chrono::Local::now().timestamp_nanos_opt().unwrap_or(0)));
-    std::fs::create_dir_all(&dir).unwrap();
+    let mut dir: PathBuf = std::env::temp_dir().join(format!("pannext-aria2-test-{}-{}", std::process::id(), chrono::Local::now().timestamp_nanos_opt().unwrap_or(0)));
+    match std::fs::create_dir_all(&dir) {
+        Ok(()) => {}
+        Err(e) if e.kind() == std::io::ErrorKind::PermissionDenied => {
+            // On some Windows sandboxes the process's temp root is not writable;
+            // fall back to a unique workspace-local directory.
+            let fallback = std::env::current_dir().unwrap().join(format!("aria2-test-{}-{}", std::process::id(), chrono::Local::now().timestamp_nanos_opt().unwrap_or(0)));
+            std::fs::create_dir_all(&fallback).expect("create aria2 test data directory");
+            dir = fallback;
+        }
+        Err(e) => panic!("create aria2 test data directory: {e}"),
+    }
     let payload: Vec<u8> = (0..2 * 1024 * 1024).map(|i| ((i * 31 + 7) % 251) as u8).collect();
     let (base_url, server_handle) = start_local_http(payload.clone()).await;
 

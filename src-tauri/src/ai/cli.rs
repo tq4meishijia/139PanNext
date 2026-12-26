@@ -125,7 +125,10 @@ pub fn parse_cli(argv: &[String]) -> Result<CliAction, AiError> {
             "--data-dir" => data_dir = Some(PathBuf::from(take_value(&mut i, inline.clone())?)),
             "--timeout" => {
                 let v = take_value(&mut i, inline.clone())?;
-                timeout_ms = v.parse::<u64>().map_err(|_| usage_err(format!("--timeout 必须是正整数毫秒：{v}")))?;
+                timeout_ms = v.parse::<u64>()
+                    .ok()
+                    .filter(|ms| *ms > 0)
+                    .ok_or_else(|| usage_err(format!("--timeout 必须是正整数毫秒：{v}")))?;
             }
             "--json" => {
                 let v = take_value(&mut i, inline.clone())?;

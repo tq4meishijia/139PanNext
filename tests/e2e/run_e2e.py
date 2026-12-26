@@ -1839,10 +1839,17 @@ def step_A09b(ctx: E2EContext) -> str:
     assert len(remote_items) >= 2, f"专属测试目录少于 2 项，无法测多选（当前 {len(remote_items)} 项）"
 
     ctx.ensure_root_folder_ui()
-    for it in remote_items[:2]:
-        row = ctx.file_row(it["name"])
-        if row.count() == 0 or not row.first.is_visible():
-            raise AssertionError(f"当前 UI 目录未见云端测试项 {it['name']}，不做模糊路径绕过")
+    # 面包屑先于列表刷新：进入目录后给列表一次加载窗口，避免把加载中的空表误判成缺文件。
+    # 仅等待云端列表中确实存在的名称，不做任何模糊路径或替代目标匹配。
+    wanted_names = [it["name"] for it in remote_items[:2]]
+    ctx.wait_until(
+        lambda: all(
+            ctx.file_row(name).count() > 0 and ctx.file_row(name).first.is_visible()
+            for name in wanted_names
+        ),
+        15,
+        "当前 UI 目录出现云端测试项 " + "、".join(wanted_names),
+    )
     ctx.screenshot("09-files-before-interactions.png")
 
     # 1) Search filters visible rows, clear restores.
@@ -2299,6 +2306,7 @@ def run(args: argparse.Namespace) -> int:
         "evidenceDir": str(evidence_dir),
         "localTempDir": str(ctx.run_tmp),
         "skipDestructive": bool(args.skip_destructive),
+        "strictNoSkip": bool(args.strict_no_skip),
         "legacyConfigUnchangedStart": True,
         "steps": [],
         "postChecks": {},
@@ -2407,7 +2415,15 @@ def run(args: argparse.Namespace) -> int:
             not legacy_ok
             or (ctx.launched_by_script and (not (app_close_info or {}).get("appExited") or not aria2_post.get("allNewAria2Exited")))
         )
-        exit_code = 1 if (summary["fail"] > 0 or fatal_error or post_failed) else 0
+        # 没有任何实际通过步骤（如前置失败导致 0 步/全跳过）不算通过；
+        # --strict-no-skip 进一步要求 skip == 0（CI/交付复核场景使用）。
+        exit_code = 1 if (
+            summary["fail"] > 0
+            or fatal_error
+            or post_failed
+            or summary["pass"] == 0
+            or (args.strict_no_skip and summary["skip"] > 0)
+        ) else 0
         report["exitCode"] = exit_code
         write_report(ctx, report)
         shutdown_playwright(ctx)
@@ -2484,6 +2500,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     mode.add_argument("--self-check", action="store_true", help="纯离线自检（步骤表+本地HTTP GET/206/416/并发），不启动浏览器不连云盘")
     parser.add_argument("--evidence-dir", help="证据输出目录（默认 <project>/evidence/e2e-<timestamp>）")
     parser.add_argument("--skip-destructive", action="store_true", help="跳过 A03/A04/A09b 云端测试写入交互及 A07 进程强杀（报告标 operator skip）")
+    parser.add_argument("--strict-no-skip", action="store_true", help="严格模式：存在任何跳过步骤时退出码非 0（交付/CI 复核用）")
     parser.add_argument("--timeout-scale", type=float, default=1.0, help="长等待超时倍率（默认 1.0）")
     parser.add_argument("--ui-timeout-ms", type=int, default=10000, help="常规 UI 定位/点击默认超时毫秒")
     parser.add_argument("--cdp-port", type=int, help="--exe 模式指定 CDP 端口（默认在 9222-9333 自动选空闲端口）")

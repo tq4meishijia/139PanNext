@@ -159,14 +159,30 @@ pub async fn share_list(link_id: String, password: Option<String>, node_id: Opti
     client.init_hosts().await.map_err(to_ipc_err)?;
     let raw_node = node_id.as_deref().map(str::trim).filter(|s| !s.is_empty()).unwrap_or("root");
     let nid = if raw_node.contains('|') { raw_node.rsplit('|').next().unwrap_or("root") } else { raw_node };
-    client.share_list(lid, password.as_deref().unwrap_or("").trim(), nid).await.map_err(to_ipc_err)
+    let pwd = password.as_deref().unwrap_or("").trim().to_string();
+    let items = client.share_list(lid, &pwd, nid).await.map_err(to_ipc_err)?;
+    {
+        let mut d = client.data.write();
+        d.set_share_session(lid.to_string(), pwd);
+    }
+    Ok(items)
 }
 
 #[tauri::command(rename_all = "camelCase")]
 pub async fn share_download_url(link_id: String, password: Option<String>, co_id: String, state: State<'_, Arc<AppState>>) -> Result<String, String> {
-    if link_id.trim().is_empty() || co_id.trim().is_empty() {
-        return Err("ERR_API:linkId 与 coId 不能为空".into());
+    if co_id.trim().is_empty() {
+        return Err("ERR_API:coId 不能为空".into());
     }
     let client = state.client();
-    client.share_download_url(link_id.trim(), password.as_deref().unwrap_or("").trim(), co_id.trim()).await.map_err(to_ipc_err)
+    let (lid, pwd) = {
+        let d = client.data.read();
+        d.share_session.as_ref()
+            .map(|s| (s.link_id.clone(), s.password.clone()))
+            .unwrap_or_else(|| (link_id.trim().to_string(), password.as_deref().unwrap_or("").trim().to_string()))
+    };
+    let lid = if lid.is_empty() { link_id.trim().to_string() } else { lid };
+    if lid.is_empty() {
+        return Err("ERR_API:请先打开分享链接".into());
+    }
+    client.share_download_url(&lid, &pwd, co_id.trim()).await.map_err(to_ipc_err)
 }

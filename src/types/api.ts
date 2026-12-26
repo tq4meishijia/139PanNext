@@ -172,6 +172,7 @@ export interface SecurityInfo {
   storageMode: 'dpapi';
   credentialPath: string;
   legacyPlaintextExists: boolean; // ~/.cmcc139.json 是否仍存在（仅只读 exists 检查）
+  settingsCorruptRecovered?: boolean; // settings.json 损坏已备份并回退默认值
 }
 
 export interface AppPaths {

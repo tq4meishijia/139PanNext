@@ -201,10 +201,27 @@ pub fn full_signed_headers(
 
 pub fn strip_basic(s: &str) -> String {
     let t = s.trim();
-    if t.len() >= 6 && t[..6].eq_ignore_ascii_case("basic ") {
-        t[6..].trim().to_string()
-    } else {
-        t.to_string()
+    if let Some(prefix) = t.get(..6) {
+        if prefix.eq_ignore_ascii_case("basic ") {
+            // get(..6) 保证切片位于 UTF-8 字符边界且前缀为纯 ASCII，
+            // 后续 t[6..] 不会因多字节字符越界而 panic。
+            return t[6..].trim().to_string();
+        }
+    }
+    t.to_string()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::strip_basic;
+
+    #[test]
+    fn strip_basic_handles_multibyte_prefix_and_non_ascii() {
+        // 中文字符的首字节落在 0..6 中间，旧实现 t[..6] 会在此处 panic。
+        assert_eq!(strip_basic("中文Basic QWJj"), "中文Basic QWJj");
+        assert_eq!(strip_basic("Basic 中文载荷"), "中文载荷");
+        assert_eq!(strip_basic("bAsIc  QWJj  "), "QWJj");
+        assert_eq!(strip_basic("Bearer abc"), "Bearer abc");
     }
 }
 

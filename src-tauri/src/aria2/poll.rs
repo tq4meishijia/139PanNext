@@ -25,6 +25,10 @@ impl Aria2Manager {
     }
 
     pub(crate) async fn poll_tick(self: &Arc<Self>, rpc: &Arc<Aria2RpcClient>) {
+        // 旧引擎世代遗留的轮询任务（重启/重新拉起后尚未退出）不得对新引擎的 Running 状态触发自动重启。
+        if !self.is_current_rpc(rpc).await {
+            return;
+        }
         match self.collect_and_compare(rpc, false).await {
             Ok(_) => {
                 self.auto_restart_failures.store(0, std::sync::atomic::Ordering::SeqCst);
@@ -32,19 +36,27 @@ impl Aria2Manager {
             Err(e) => {
                 let current = self.get_status();
                 if current.state == DownloadEngineState::Running && e.contains("无法连接 aria2") {
-                    self.set_status_internal(DownloadEngineState::Disconnected, "aria2 引擎连接中断，正在尝试自动恢复...");
+                    // collect_and_compare 期间若有新引擎世代接管（重启/重新拉起），旧轮询不得改动新引擎状态。
+                    if !self.set_status_if_current(rpc, DownloadEngineState::Disconnected, "aria2 引擎连接中断，正在尝试自动恢复...").await {
+                        return;
+                    }
                     let attempts = self.auto_restart_failures.load(std::sync::atomic::Ordering::SeqCst);
                     if attempts < 2 {
                         self.auto_restart_failures.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
                         tokio::time::sleep(std::time::Duration::from_millis(500 * (1 << attempts))).await;
+                        // 等待期间若已有新引擎世代接管，放弃本次自动重启，避免清掉新引擎的 rpc 句柄。
+                        if !self.is_current_rpc(rpc).await {
+                            return;
+                        }
                         let settings = self.last_settings.lock().clone();
                         if self.restart(&settings).await.is_ok() {
                             self.auto_restart_failures.store(0, std::sync::atomic::Ordering::SeqCst);
+                            return;
                         } else {
-                            self.set_status_internal(DownloadEngineState::Error, "aria2 自动重启失败，请点击“重启引擎”");
+                            let _ = self.set_status_if_current(rpc, DownloadEngineState::Error, "aria2 自动重启失败，请点击“重启引擎”").await;
                         }
                     } else {
-                        self.set_status_internal(DownloadEngineState::Error, "aria2 引擎多次自动重启失败，请点击“重启引擎”");
+                        let _ = self.set_status_if_current(rpc, DownloadEngineState::Error, "aria2 引擎多次自动重启失败，请点击“重启引擎”").await;
                     }
                 }
             }

@@ -7,9 +7,18 @@ import { useUiStore } from './ui';
 import { cloudApi } from '../api/cloud';
 import { downloadsApi } from '../api/downloads';
 
+const bus = vi.hoisted(() => ({
+  handlers: [] as { event: string; fn: (payload: unknown) => void }[],
+}));
+
 vi.mock('../api/client', () => ({
   invokeCmd: vi.fn(),
-  listenSafe: vi.fn(async () => () => {}),
+  listenSafe: vi.fn(async (event: string, fn: (p: unknown) => void) => {
+    bus.handlers.push({ event, fn });
+    return () => {
+      bus.handlers = bus.handlers.filter((h) => h.fn !== fn);
+    };
+  }),
   pickDirectory: vi.fn(),
   pickUploadFiles: vi.fn(async () => []),
   pickUploadFolders: vi.fn(async () => []),
@@ -260,5 +269,109 @@ describe('downloads store 筛选、角标与移除', () => {
     expect(ok).toBe(true);
     expect(downloadsApi.removeDownload).toHaveBeenCalledWith('1');
     expect(downloads.state.tasks.find((t) => t.gid === '1')).toBeUndefined();
+  });
+});
+
+describe('回归：切域隔离、写权限守卫与下载事件竞态', () => {
+  const files = useFilesStore();
+  const auth = useAuthStore();
+  const ui = useUiStore();
+  const downloads = useDownloadStore();
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    bus.handlers = [];
+    auth.state.status = makeStatus(true);
+    ui.setSection('files');
+    files.state.domain = 'personal_new';
+    files.state.crumbs = [{ name: '根目录', path: '/' }];
+    files.state.history = [];
+    files.state.historyIndex = -1;
+    files.state.items = [];
+    files.state.selectedIds = [];
+    files.state.deleteItems = [];
+    files.state.deleteOpen = false;
+    files.state.moveCopyMode = null;
+    files.state.treeCache = {};
+    files.state.treeLoading = [];
+    files.state.share = {
+      ...files.state.share,
+      linkId: '',
+      password: '',
+      items: [],
+      submitted: false,
+      error: '',
+      loading: false,
+    };
+    downloads.state.tasks = [];
+    downloads.state.connectionLost = false;
+    downloads.state.engineStatus = null;
+  });
+
+  it('切域后旧域在途列表响应不会污染新域，且写弹窗被关闭', async () => {
+    let resolveOld!: (v: { items: FileItem[]; folderId: string; quota: null; path: string; domain: 'personal_new' }) => void;
+    vi.mocked(cloudApi.listDir).mockReturnValueOnce(new Promise((r) => { resolveOld = r; }));
+    vi.mocked(cloudApi.listDir).mockResolvedValueOnce({
+      items: [item('family-item', '家庭文件.txt')],
+      folderId: 'fam',
+      quota: null,
+      path: '/',
+      domain: 'family',
+    });
+    const pending = files.refresh();
+    files.state.deleteOpen = true;
+    files.state.deleteItems = [item('a', 'a.txt')];
+    await files.setDomain('family');
+    resolveOld({ items: [item('personal-secret', '个人文件.txt')], folderId: 'root', quota: null, path: '/', domain: 'personal_new' });
+    await pending;
+    expect(files.state.items.map((i) => i.name)).toEqual(['家庭文件.txt']);
+    expect(files.state.deleteOpen).toBe(false);
+    expect(files.state.deleteItems).toEqual([]);
+  });
+
+  it('只读域禁止移动/复制/删除', async () => {
+    await files.setDomain('family');
+    expect(files.canWrite.value).toBe(false);
+    expect(await files.moveCopy([item('a', 'a.txt')], '/', false)).toBe(false);
+    expect(await files.removeSelected()).toBe(false);
+    expect(cloudApi.moveItems).not.toHaveBeenCalled();
+    expect(cloudApi.removeItems).not.toHaveBeenCalled();
+  });
+
+  it('分享下载单项取链失败不影响其余文件，并汇总失败详情', async () => {
+    ui.setSection('shares');
+    files.state.share.linkId = 'L1';
+    files.state.share.password = 'P1';
+    vi.mocked(cloudApi.shareDownloadUrl)
+      .mockResolvedValueOnce('https://cdn.example.com/a')
+      .mockRejectedValueOnce('ERR_API:提取码错误');
+    vi.mocked(downloadsApi.addUrlDownloads).mockResolvedValueOnce({
+      gids: ['g1'],
+      failed: [],
+    });
+    await files.downloadShareSelected([item('ca1', 'a.txt'), item('ca2', 'b.txt')]);
+    expect(downloadsApi.addUrlDownloads).toHaveBeenCalledWith(['https://cdn.example.com/a'], null);
+    const last = ui.state.toasts[ui.state.toasts.length - 1];
+    expect(last.type).toBe('warning');
+    expect(last.message).toContain('1 项失败');
+    expect(last.details?.[0].reason).toContain('提取码错误');
+  });
+
+  it('downloads.init 中到达的 download://updated 不会被较慢的 listDownloads 快照覆盖', async () => {
+    let resolveList!: (v: DownloadTask[]) => void;
+    vi.mocked(downloadsApi.listDownloads).mockReturnValueOnce(new Promise((r) => { resolveList = r; }));
+    vi.mocked(downloadsApi.getDownloadEngineStatus).mockResolvedValueOnce({
+      state: 'running',
+      message: '',
+      updatedAtMs: 1,
+    });
+    const init = downloads.init();
+    const updated = bus.handlers.find((h) => h.event === 'download://updated');
+    expect(updated).toBeTruthy();
+    updated!.fn([dl('9', 'active')]);
+    resolveList([]);
+    await init;
+    expect(downloads.state.tasks.map((t) => t.gid)).toEqual(['9']);
+    downloads.dispose();
   });
 });

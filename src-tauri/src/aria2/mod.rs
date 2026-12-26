@@ -166,10 +166,6 @@ impl Aria2Manager {
         self.app.lock().clone()
     }
 
-    pub(crate) fn set_status_internal(&self, state: DownloadEngineState, msg: impl Into<String>) {
-        self.set_status(state, msg);
-    }
-
     pub fn get_status(&self) -> DownloadEngineStatus {
         self.status.lock().clone()
     }
@@ -207,6 +203,27 @@ impl Aria2Manager {
     pub async fn rpc(&self) -> Result<Arc<Aria2RpcClient>, String> {
         self.inner.lock().await.rpc.clone()
             .ok_or_else(|| "ERR_ARIA2_CONNECT:aria2 下载引擎未连接，请尝试重启下载引擎".to_string())
+    }
+
+    /// 判断给定 RPC 句柄是否仍是当前引擎世代的句柄（旧轮询任务/旧引擎世代返回 false）。
+    pub(crate) async fn is_current_rpc(&self, rpc: &Arc<Aria2RpcClient>) -> bool {
+        self.inner.lock().await.rpc.as_ref().map(|c| Arc::ptr_eq(c, rpc)).unwrap_or(false)
+    }
+
+    /// 仅当 rpc 仍属于当前引擎世代时才更新状态：旧世代的轮询任务不得把新引擎的
+    /// Running 状态覆盖成 Disconnected/Error。检查与写入在同一把引擎锁内完成。
+    pub(crate) async fn set_status_if_current(
+        &self,
+        rpc: &Arc<Aria2RpcClient>,
+        state: DownloadEngineState,
+        message: impl Into<String>,
+    ) -> bool {
+        let inner = self.inner.lock().await;
+        if !inner.rpc.as_ref().map(|c| Arc::ptr_eq(c, rpc)).unwrap_or(false) {
+            return false;
+        }
+        self.set_status(state, message);
+        true
     }
 
     pub async fn resolve_binary(&self, app: Option<&AppHandle>) -> Result<PathBuf, String> {
@@ -388,49 +405,57 @@ impl Aria2Manager {
 
     pub async fn restart(self: &Arc<Self>, settings: &TransferSettings) -> Result<DownloadEngineStatus, String> {
         let _guard = self.operation_lock.lock().await;
-        let resumables = self.collect_resumables();
+        if self.intentional_stop.load(Ordering::SeqCst) {
+            return Err("ERR_ARIA2_CONNECT:下载引擎已停止，请通过启动接口重新拉起".into());
+        }
+        let resumables = self.collect_resumables_with_paused();
         self.intentional_stop.store(true, Ordering::SeqCst);
+        // 先进入 Starting 再拆旧引擎：避免清空 rpc 后 status 仍为 Running，
+        // 让并发调用方（如 ensure_engine）把正在重启的引擎误判为可用。
+        self.set_status(DownloadEngineState::Starting, "正在重启 aria2 下载引擎...");
         self.stop_process_locked().await;
         self.tasks.lock().clear();
         self.start_locked(settings).await?;
-        self.restore_resumables(resumables, true).await;
+        self.restore_resumables(resumables).await;
         self.refresh_now().await;
         Ok(self.get_status())
     }
 
-    pub async fn recover_incomplete(&self) {
-        let resumables = self.collect_resumables();
+    pub async fn recover_incomplete(self: &Arc<Self>) {
+        let resumables = self.collect_resumables_with_paused();
         if !resumables.is_empty() {
-            self.restore_resumables(resumables, false).await;
+            self.restore_resumables_inner(resumables, false).await;
         }
     }
 
-    fn collect_resumables(&self) -> Vec<(String, DownloadMeta)> {
+    /// 同时捕获暂停意图，避免清空 tasks 后 was_paused 恒为 false。
+    fn collect_resumables_with_paused(self: &Arc<Self>) -> Vec<(String, DownloadMeta, bool)> {
         let tasks = self.tasks.lock();
         let metas = self.metas.lock();
         tasks.iter()
             .filter(|t| matches!(t.status, crate::types::DownloadStatus::Active | crate::types::DownloadStatus::Waiting | crate::types::DownloadStatus::Paused))
-            .filter_map(|t| metas.get(&t.gid).map(|m| (t.gid.clone(), m.clone())))
+            .filter_map(|t| metas.get(&t.gid).map(|m| (t.gid.clone(), m.clone(), t.status == crate::types::DownloadStatus::Paused)))
             .collect()
     }
 
-    async fn restore_resumables(&self, items: Vec<(String, DownloadMeta)>, pause_old_paused: bool) {
-        for (old_gid, meta) in items {
-            let was_paused = self.was_paused(&old_gid);
-            match self.add_with_meta(&meta.url, &meta.dir, &meta.out, &meta, true, pause_old_paused && was_paused).await {
+    async fn restore_resumables(self: &Arc<Self>, items: Vec<(String, DownloadMeta, bool)>) {
+        self.restore_resumables_inner(items, true).await
+    }
+
+    async fn restore_resumables_inner(self: &Arc<Self>, items: Vec<(String, DownloadMeta, bool)>, honor_paused: bool) {
+        for (old_gid, meta, was_paused) in items {
+            let paused_start = honor_paused && was_paused;
+            match self.add_with_meta(&meta.url, &meta.dir, &meta.out, &meta, true, paused_start).await {
                 Ok(new_gid) => {
                     self.metas.lock().remove(&old_gid);
+                    self.metas.lock().remove(&new_gid);
+                    self.metas.lock().insert(new_gid.clone(), meta.clone());
                     let _ = new_gid;
                 }
                 Err(_) => {}
             }
         }
         self.refresh_now().await;
-    }
-
-    fn was_paused(&self, gid: &str) -> bool {
-        self.tasks.lock().iter().find(|t| t.gid == gid)
-            .map(|t| t.status == crate::types::DownloadStatus::Paused).unwrap_or(false)
     }
 
     pub async fn add_with_meta(
@@ -449,16 +474,15 @@ impl Aria2Manager {
         let mut opts = json!({
             "dir": dir,
             "out": out,
-            "continue": if resume { "true" } else { "true" },
+            "continue": "true",
             "auto-file-renaming": "false",
             "split": "4",
             "max-connection-per-server": "4",
         });
         if resume {
             let aria2_ctl = Path::new(dir).join(format!("{out}.aria2"));
-            if !aria2_ctl.exists() {
-                opts["allow-overwrite"] = json!("true");
-            }
+            // 续传仅在 .aria2 控制文件存在时允许；否则必须覆盖，避免异源残留文件续写损坏。
+            opts["allow-overwrite"] = json!(!aria2_ctl.exists());
         }
         if meta.source_kind == DownloadSourceKind::Cloud {
             opts["header"] = json!(["Origin: https://yun.139.com", "Referer: https://yun.139.com/"]);
@@ -599,6 +623,7 @@ impl Aria2Manager {
             let mut tick = tokio::time::interval(Duration::from_secs(1));
             loop {
                 tokio::select! {
+                    biased;
                     _ = cancel.cancelled() => break,
                     _ = tick.tick() => {
                         if let Some(manager) = weak.upgrade() {
@@ -621,5 +646,56 @@ fn map_rpc_err(e: String) -> String {
         format!("ERR_ARIA2_CONNECT:{e}")
     } else {
         format!("ERR_TASK_STATE:{e}")
+    }
+}
+
+#[cfg(test)]
+mod stale_rpc_generation_tests {
+    use super::*;
+
+    fn client() -> Arc<Aria2RpcClient> {
+        Arc::new(Aria2RpcClient::new(1, "test-secret"))
+    }
+
+    /// 回归：旧引擎世代的轮询任务不得覆盖新引擎的状态（aria2 重启/重新拉起竞态）。
+    #[tokio::test]
+    async fn stale_poll_generation_cannot_mutate_current_engine_status() {
+        let mgr = Arc::new(Aria2Manager::new());
+        let old = client();
+        {
+            let mut inner = mgr.inner.lock().await;
+            inner.rpc = Some(old.clone());
+        }
+        mgr.set_status(DownloadEngineState::Running, "old engine ok");
+        assert!(mgr.is_current_rpc(&old).await);
+        // 当前世代的连接中断：允许写入 Disconnected。
+        assert!(mgr
+            .set_status_if_current(&old, DownloadEngineState::Disconnected, "old engine interrupted")
+            .await);
+        assert_eq!(mgr.get_status().state, DownloadEngineState::Disconnected);
+
+        // 模拟重启完成：新引擎接管 inner.rpc 并进入 Running。
+        let new = client();
+        {
+            let mut inner = mgr.inner.lock().await;
+            inner.rpc = Some(new.clone());
+        }
+        mgr.set_status(DownloadEngineState::Running, "new engine ok");
+        // 旧世代在 collect_and_compare 之后才回到错误分支：不得把新引擎写成 Disconnected/Error。
+        assert!(!mgr.is_current_rpc(&old).await);
+        assert!(mgr.is_current_rpc(&new).await);
+        assert!(!mgr
+            .set_status_if_current(&old, DownloadEngineState::Disconnected, "stale interrupt")
+            .await);
+        assert!(!mgr
+            .set_status_if_current(&old, DownloadEngineState::Error, "stale error")
+            .await);
+        let st = mgr.get_status();
+        assert_eq!(st.state, DownloadEngineState::Running);
+        assert_eq!(st.message, "new engine ok");
+        assert!(mgr
+            .set_status_if_current(&new, DownloadEngineState::Starting, "restarting")
+            .await);
+        assert_eq!(mgr.get_status().state, DownloadEngineState::Starting);
     }
 }

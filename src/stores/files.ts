@@ -129,6 +129,7 @@ const state = reactive<FilesState>({
 });
 
 let seq = 0;
+let shareSeq = 0;
 
 export function useFilesStore() {
   const ui = useUiStore();
@@ -212,8 +213,12 @@ export function useFilesStore() {
 
   async function goBack(): Promise<void> {
     if (state.historyIndex <= 0) return;
+    seq += 1;
+    shareSeq += 1;
+    closeWriteDialogs();
     state.historyIndex -= 1;
     const snap = state.history[state.historyIndex];
+    if (!snap) return;
     state.domain = snap.domain;
     state.cloudId = snap.cloudId;
     state.crumbs = JSON.parse(JSON.stringify(snap.crumbs));
@@ -222,8 +227,12 @@ export function useFilesStore() {
 
   async function goForward(): Promise<void> {
     if (state.historyIndex >= state.history.length - 1) return;
+    seq += 1;
+    shareSeq += 1;
+    closeWriteDialogs();
     state.historyIndex += 1;
     const snap = state.history[state.historyIndex];
+    if (!snap) return;
     state.domain = snap.domain;
     state.cloudId = snap.cloudId;
     state.crumbs = JSON.parse(JSON.stringify(snap.crumbs));
@@ -236,6 +245,9 @@ export function useFilesStore() {
 
   async function setDomain(domain: StorageDomain, cloudId?: string): Promise<void> {
     const prevDomain = state.domain;
+    seq += 1; // 递增请求代次，令旧域在途列表响应失效
+    shareSeq += 1;
+    closeWriteDialogs();
     state.domain = domain;
     state.cloudId = cloudId !== undefined ? cloudId : domain === prevDomain ? state.cloudId : '';
     state.crumbs = makeRootCrumbs(domain);
@@ -293,23 +305,41 @@ export function useFilesStore() {
     if (!force && state.treeCache[key]) return;
     if (!state.treeLoading.includes(key)) state.treeLoading.push(key);
     state.treeErrors = state.treeErrors.filter((k) => k !== key);
+    const reqDomain = state.domain;
+    const reqCloudId = state.cloudId;
+    const reqSeq = seq;
     try {
       const res = await cloudApi.listDir({
         path: path || null,
         folderId: folderId || null,
-        domain: state.domain,
-        cloudId: state.cloudId || null,
+        domain: reqDomain,
+        cloudId: reqCloudId || null,
       });
+      if (reqSeq !== seq || reqDomain !== state.domain || reqCloudId !== state.cloudId) return;
       state.treeCache[key] = res.items.filter((it) => it.isDir);
       const rootFolderId = res.folderId;
       if (key === 'root' && rootFolderId && state.crumbs[0]) {
         state.crumbs[0] = { ...state.crumbs[0], folderId: state.crumbs[0].folderId || rootFolderId };
       }
     } catch {
+      if (reqSeq !== seq || reqDomain !== state.domain) return;
       state.treeErrors.push(key);
     } finally {
       state.treeLoading = state.treeLoading.filter((k) => k !== key);
     }
+  }
+
+  function closeWriteDialogs(): void {
+    state.renamingId = null;
+    state.mkdirOpen = false;
+    state.moveCopyMode = null;
+    state.deleteItems = [];
+    state.deleteOpen = false;
+    state.downloadConfirmItems = [];
+    state.downloadConfirmOpen = false;
+    state.directLink = { open: false, fileName: '', url: '', error: '' };
+    state.selectedIds = [];
+    state.anchorId = null;
   }
 
   async function toggleTreeNode(key: string, path?: string, folderId?: string): Promise<void> {
@@ -432,6 +462,10 @@ export function useFilesStore() {
   }
 
   async function moveCopy(srcItems: FileItem[], dstDir: string, copy: boolean): Promise<boolean> {
+    if (!canWrite.value) {
+      ui.pushToast({ type: 'warning', message: '当前存储域仅支持浏览与下载，无法移动或复制文件' });
+      return false;
+    }
     const pre = isInvalidMoveTarget(srcItems, currentPath.value, dstDir.trim(), copy);
     if (pre) {
       ui.pushToast({ type: 'warning', message: pre });
@@ -454,6 +488,10 @@ export function useFilesStore() {
   }
 
   async function removeSelected(): Promise<boolean> {
+    if (!canWrite.value) {
+      ui.pushToast({ type: 'warning', message: '当前存储域仅支持浏览与下载，无法移入回收站' });
+      return false;
+    }
     const targets = state.deleteItems.length ? state.deleteItems : selectedItems.value;
     try {
       const res = await cloudApi.removeItems(targets.map((it) => joinRemotePath(currentPath.value, it.name)));
@@ -461,8 +499,9 @@ export function useFilesStore() {
       if (res.failed.length === 0) {
         ui.pushToast({ type: 'success', message: `已将 ${res.succeeded} 项移入回收站` });
       } else {
-        ui.pushBatchResult(summarizeBatch(res, '移入回收站'));
-        ui.state.toasts[ui.state.toasts.length - 1].message = `移入回收站：成功 ${res.succeeded} 项，失败 ${res.failed.length} 项`;
+        const summary = summarizeBatch(res, '移入回收站');
+        summary.title = `移入回收站：成功 ${res.succeeded} 项，失败 ${res.failed.length} 项`;
+        ui.pushBatchResult(summary);
       }
       state.selectedIds = res.failed.length ? state.selectedIds : [];
       await refresh();
@@ -506,7 +545,7 @@ export function useFilesStore() {
     state.directLink = { open: true, fileName: item.name, url: '', error: '' };
     try {
       let url: string;
-      if (isShareView.value || item.id.split('|').length === 3 && state.domain === 'share') {
+      if (isShareView.value) {
         url = await cloudApi.shareDownloadUrl(state.share.linkId, state.share.password, caIdFromNode(item.id));
       } else {
         url = await cloudApi.getDownloadUrl(item, state.domain);
@@ -560,14 +599,17 @@ export function useFilesStore() {
     state.share.items = [];
     state.share.error = '';
     state.share.loading = true;
+    const reqSeq = ++shareSeq;
     if (parsed.links.length > 1) {
       ui.pushToast({ type: 'info', message: `已解析 ${parsed.links.length} 个分享链接，当前打开第 1 个` });
     }
     try {
       const items = await cloudApi.shareList(first.linkId, password, 'root');
+      if (reqSeq !== shareSeq) return;
       state.share.items = items;
       state.share.submitted = true;
     } catch (e) {
+      if (reqSeq !== shareSeq) return;
       state.share.items = [];
       state.share.submitted = true;
       const parsedErr = parseIpcError(e);
@@ -579,7 +621,7 @@ export function useFilesStore() {
         state.share.error = msg;
       }
     } finally {
-      state.share.loading = false;
+      if (reqSeq === shareSeq) state.share.loading = false;
     }
   }
 
@@ -587,17 +629,21 @@ export function useFilesStore() {
     const target = currentCrumb(state.share.crumbs);
     state.share.loading = true;
     state.share.error = '';
+    const reqSeq = ++shareSeq;
     try {
-      state.share.items = await cloudApi.shareList(
+      const items = await cloudApi.shareList(
         state.share.linkId,
         state.share.password,
         target.nodeId || 'root',
       );
+      if (reqSeq !== shareSeq) return;
+      state.share.items = items;
     } catch (e) {
+      if (reqSeq !== shareSeq) return;
       state.share.items = [];
       state.share.error = parseIpcError(e).message;
     } finally {
-      state.share.loading = false;
+      if (reqSeq === shareSeq) state.share.loading = false;
     }
   }
 
@@ -624,14 +670,33 @@ export function useFilesStore() {
       return;
     }
     const dir = settings.state.settings.defaultDownloadDir || null;
+    const linkId = state.share.linkId;
+    const password = state.share.password;
     try {
       const urls: string[] = [];
+      const failures: { path: string; reason: string }[] = [];
       for (const f of files) {
-        urls.push(await cloudApi.shareDownloadUrl(state.share.linkId, state.share.password, caIdFromNode(f.id)));
+        try {
+          urls.push(await cloudApi.shareDownloadUrl(linkId, password, caIdFromNode(f.id)));
+        } catch (e) {
+          failures.push({ path: f.name, reason: parseIpcError(e).message });
+        }
+      }
+      if (!urls.length) {
+        ui.pushBatchResult({ allOk: false, title: `分享下载失败：${failures.length} 项均取链失败`, details: failures });
+        return;
       }
       const res = await downloadsApi.addUrlDownloads(urls, dir);
-      if (res.failed.length) {
-        ui.pushBatchResult(summarizeBatch({ total: urls.length, succeeded: res.gids.length, failed: res.failed }, '下载添加'));
+      const allFailed = [
+        ...failures,
+        ...res.failed.map((f) => ({ path: f.path, reason: parseIpcError(f.error).message })),
+      ];
+      if (allFailed.length) {
+        ui.pushBatchResult({
+          allOk: false,
+          title: `已添加 ${res.gids.length} 个下载任务，${allFailed.length} 项失败`,
+          details: allFailed,
+        });
       } else {
         ui.pushToast({
           type: 'success',
@@ -656,12 +721,23 @@ export function useFilesStore() {
   }
 
   function resetAfterLogout(): void {
+    seq += 1;
+    shareSeq += 1;
+    closeWriteDialogs();
     state.items = [];
     state.hasLoaded = false;
-    state.selectedIds = [];
     state.quota = null;
     state.crumbs = makeRootCrumbs('personal_new');
     state.domain = 'personal_new';
+    state.history = [];
+    state.historyIndex = -1;
+    state.treeCache = {};
+    state.treeExpanded = ['root'];
+    state.treeLoading = [];
+    state.treeErrors = [];
+    state.searchQuery = '';
+    state.sortKey = 'name';
+    state.sortDir = 'asc';
     state.share = {
       ...state.share,
       linkId: '',

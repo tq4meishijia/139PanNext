@@ -284,7 +284,9 @@ impl AiContext {
     }
 
     pub async fn ensure_engine(&self) -> Result<(), String> {
-        if self.state.aria2.get_status().state == DownloadEngineState::Running {
+        if self.state.aria2.get_status().state == DownloadEngineState::Running
+            && self.state.aria2.rpc().await.is_ok()
+        {
             return Ok(());
         }
         let ts = self.state.transfer_settings();
@@ -307,7 +309,7 @@ impl AiContext {
                 let all_done = base.gids.iter().all(|gid| {
                     self.state.aria2.cached_task(gid).map(|t| matches!(
                         t.status, DownloadStatus::Complete | DownloadStatus::Error | DownloadStatus::Removed
-                    )).unwrap_or(false)
+                    )).unwrap_or(true)
                 });
                 if all_done || Instant::now() >= deadline {
                     timed_out = !all_done;
@@ -575,6 +577,16 @@ impl AiContext {
             "get_transfer_settings" => ok(st.transfer_settings()),
             "set_transfer_settings" => {
                 let raw = obj(a, "settings").ok_or_else(|| "ERR_PARAM:settings 不能为空".to_string())?;
+                const ALLOWED: &[&str] = &[
+                    "downloadConcurrency", "uploadConcurrency", "defaultDownloadDir",
+                    "maxUploadBps", "maxDownloadBps",
+                ];
+                let raw_obj = raw.as_object().unwrap();
+                for k in raw_obj.keys() {
+                    if !ALLOWED.contains(&k.as_str()) {
+                        return Err(format!("ERR_PARAM:未知的传输设置字段：{k}"));
+                    }
+                }
                 // 支持部分字段更新：与当前持久化设置合并后再反序列化（types::TransferSettings 无 serde default）。
                 let mut merged = serde_json::to_value(st.transfer_settings())
                     .map_err(|e| format!("ERR_API:序列化当前设置失败：{e}"))?;

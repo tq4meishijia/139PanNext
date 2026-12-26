@@ -86,13 +86,14 @@ function onBlurClose(e: Event) {
 if (typeof window !== 'undefined') {
   document.addEventListener('mousedown', onDocMouseDown, true);
   window.addEventListener('keydown', onKeydown, true);
-  window.addEventListener('resize', () => ui.closeContextMenu());
+  window.addEventListener('resize', onBlurClose);
   document.addEventListener('scroll', onBlurClose, true);
 }
 
 onBeforeUnmount(() => {
   document.removeEventListener('mousedown', onDocMouseDown, true);
   window.removeEventListener('keydown', onKeydown, true);
+  window.removeEventListener('resize', onBlurClose);
   document.removeEventListener('scroll', onBlurClose, true);
 });
 </script>

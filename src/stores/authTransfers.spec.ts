@@ -179,4 +179,28 @@ describe('transfers store 上传事件增量合并', () => {
     expect(transfersApi.pauseTransfer).toHaveBeenCalledWith('t1');
     uploads.dispose();
   });
+
+  it('init 先注册监听：快照晚到时不回滚已到达的 transfer://updated 进度，也不丢快照中的其它任务', async () => {
+    const uploads = useTransferStore();
+    uploads.dispose();
+    uploads.state.uploadTasks = [];
+    let resolveSnapshot: (tasks: TransferTask[]) => void = () => {};
+    vi.mocked(transfersApi.listTransfers).mockImplementationOnce(
+      () => new Promise<TransferTask[]>((resolve) => { resolveSnapshot = resolve; }),
+    );
+    const pending = uploads.init();
+    await vi.waitFor(() => expect(bus.handlers.some((h) => h.event === 'transfer://updated')).toBe(true));
+    const handler = bus.handlers.find((h) => h.event === 'transfer://updated')!;
+
+    // 快照尚未返回时事件先到：进度 60 必须保留
+    handler.fn({ task: makeTransfer('t1', 'running', 60) });
+    expect(uploads.state.uploadTasks).toHaveLength(1);
+    resolveSnapshot([makeTransfer('t1', 'running', 10), makeTransfer('t2', 'queued', 0)]);
+    await pending;
+
+    expect(uploads.state.loading).toBe(false);
+    expect(uploads.state.uploadTasks.map((t) => t.id).sort()).toEqual(['t1', 't2']);
+    expect(uploads.state.uploadTasks.find((t) => t.id === 't1')?.transferredBytes).toBe(60);
+    uploads.dispose();
+  });
 });

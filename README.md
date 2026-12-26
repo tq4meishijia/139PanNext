@@ -84,10 +84,10 @@ MCP 客户端接入示例（把 `<项目路径>` 替换为实际绝对路径）�
 | `npm ci` | 安装前端与 Tauri CLI 依赖 |
 | `npm run dev` | 仅启动 Vite 前端开发服务器 |
 | `npm run tauri dev` | 启动 Tauri 桌面开发窗口 |
-| `npm run test` | 前端 Vitest 单元测试（43 项） |
+| `npm run test` | 前端 Vitest 单元测试（48 项） |
 | `npm run build` | `ensure-aria2` 校验 + `vue-tsc` 类型检查 + `vite build` |
 | `npm run tauri build` | 构建 Release 主程序与 NSIS 安装包 |
-| `cd src-tauri && cargo test --all-targets` | Rust 单元/集成测试（31 项，含 AI 原生 8 项） |
+| `cd src-tauri && cargo test --all-targets` | Rust 单元/集成测试（38 项，含 AI 原生 8 项） |
 | `python scripts/test_ai_native.py` | CLI/MCP/Skill 全量回归（186 项，需先 `cargo build --bins`） |
 | `python scripts/verify_vectors.py` | 218 条协议向量结构自检 |
 | `source scripts/rust-env-xwin.sh` | 无 Visual Studio 时加载本机免 VS 编译环境变量（Git Bash） |
@@ -184,7 +184,7 @@ npm run test                 # 前端 vitest 单元测试
 npm run build                # ensure-aria2 SHA256 校验 + vue-tsc 类型检查 + vite 生产构建
 npm run tauri dev            # 开发态启动桌面窗口
 
-# Rust 单元/集成测试（31 项）
+# Rust 单元/集成测试（38 项）
 cd src-tauri && cargo test --all-targets && cd ..
 
 # 协议向量对拍（生成 target/vector_results.json 后与 Python 参考实现逐条比对）
@@ -234,6 +234,7 @@ python tests/e2e/run_e2e.py \
   --exe "src-tauri/target/debug/pannext.exe" \
   --evidence-dir "evidence/e2e-run"
 # 加 --skip-destructive 可跳过云端写入/上传与 A07 进程强杀（标记 operator skip）
+# 加 --strict-no-skip 要求零跳过（交付/CI 复核）；任何 0 步或无实际通过步骤（pass==0）均返回非 0
 ```
 
 ## AI 原生用法（CLI / MCP / Skill）

@@ -9,8 +9,25 @@ const RESERVED_NAMES: &[&str] = &[
 ];
 
 pub fn is_reserved_name(seg: &str) -> bool {
-    let base = seg.split('.').next().unwrap_or(seg).trim().to_uppercase();
+    let base = sanitize_device_stem(seg);
     RESERVED_NAMES.contains(&base.as_str())
+}
+
+fn sanitize_device_stem(seg: &str) -> String {
+    seg.split('.').next().unwrap_or(seg).trim().to_uppercase()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{is_reserved_name, sanitize_device_stem};
+
+    #[test]
+    fn reserved_name_check_trims_whitespace_before_dot() {
+        assert_eq!(sanitize_device_stem("  CON .txt"), "CON");
+        assert!(is_reserved_name("  CON .txt"));
+        assert!(is_reserved_name("nul"));
+        assert!(!is_reserved_name("CONSOLE.txt"));
+    }
 }
 
 pub fn is_invalid_path_char(c: char) -> bool {
@@ -147,7 +164,7 @@ pub fn sanitize_download_name(name: &str) -> String {
     if s.is_empty() || s == "." || s == ".." {
         s = "download".into();
     }
-    let stem = s.split('.').next().unwrap_or(&s).to_uppercase();
+    let stem = sanitize_device_stem(&s);
     if RESERVED_NAMES.contains(&stem.as_str()) {
         s = format!("_{s}");
     }

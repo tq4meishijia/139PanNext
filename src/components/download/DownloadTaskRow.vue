@@ -35,9 +35,6 @@ const fullLocalPath = computed(() => `${props.task.dir || ''}\\${props.task.out 
     :data-gid="task.gid"
     :data-name="task.name"
   >
-    <td class="dl-check">
-      <input type="checkbox" class="row-cb" aria-label="选择任务" :value="task.gid" />
-    </td>
     <td class="dl-name" data-testid="download-task-name" :title="task.remotePath ? `${fullLocalPath}（云盘：${task.remotePath}）` : fullLocalPath">
       <div class="name-line">
         <FileTypeIcon :name="task.name || task.out" :is-dir="false" :size="16" />
@@ -141,14 +138,6 @@ const fullLocalPath = computed(() => `${props.task.dir || ''}\\${props.task.out 
 }
 .dl-row:hover {
   background: var(--surface-hover);
-}
-.dl-check {
-  text-align: center;
-}
-.row-cb {
-  accent-color: var(--accent);
-  width: 14px;
-  height: 14px;
 }
 .dl-name {
   min-width: 0;
