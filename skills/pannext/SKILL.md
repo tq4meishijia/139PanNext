@@ -22,7 +22,7 @@ description: 通过 139PanNext CLI 或 MCP 管理中国移动云盘（139 云盘
 ## 核心工作流
 
 1. **确认登录态**：先 `get_status`（只读）。若 `loggedIn=false`，优先 `import_legacy_config`（只读导入 `~/.cmcc139.json`，不覆盖原文件），失败再请用户提供 Authorization 并调用 `login_with_authorization`。不要在对话中回显凭据。
-2. **发现能力（MCP 通道）**：首次调用 `tools/list` 获取 46 个工具的 `inputSchema`；CLI 通道用 `pannext-cli ops` 或 `pannext-cli help <能力名>`。
+2. **发现能力（MCP 通道）**：首次调用 `tools/list` 获取 49 个工具的 `inputSchema`；CLI 通道用 `pannext-cli ops` 或 `pannext-cli help <能力名>`。
 3. **只读探查**：写操作前先 `list_dir` 定位目标路径/`folderId`、确认 `isDir` 与 `domain`；只知道文件名、不确定所在目录时先用 `search_files` 按关键词全盘查找（返回 `namePath`/`idPath`/`parentFileId` 可用于定位）；下载前用 `validate_download_dir` 校验本地目录。
 4. **编排执行**：严格按 `inputSchema` 传参；破坏性操作（删除、移动、取消/移除任务）先向用户复述目标并确认；批量操作返回 `BatchOpResult`，需检查 `failed` 数组而不是只看 HTTP 成功。
 5. **结果核验**：写操作后用对应只读工具复核（`list_dir` / `list_downloads` / `list_transfers` / `get_status`）。
@@ -41,6 +41,8 @@ description: 通过 139PanNext CLI 或 MCP 管理中国移动云盘（139 云盘
 - `diagnostics`：`app_version` `get_app_paths` `get_security_info`
 - `files`：`list_dir` `search_files` `create_folder` `rename_item` `move_items` `remove_items` `get_download_url` `get_preview` `share_list` `share_download_url`
 - `recycle`：`recycle_list` `recycle_restore` `recycle_delete_forever` `recycle_clear`
+- `files`：`list_dir` `create_folder` `rename_item` `move_items` `remove_items` `get_download_url` `share_list` `share_download_url`
+- `share_manage`：`create_share` `list_shares` `revoke_shares`（我的分享管理；和 `files` 组的 `share_list` 解析他人分享链接不是一回事）
 - `transfer`：`enqueue_upload` `list_transfers` `pause_transfer` `resume_transfer` `cancel_transfer` `retry_transfer` `clear_completed_transfers` `get_transfer_settings` `set_transfer_settings`
 - `download`：`add_cloud_downloads` `add_url_downloads` `list_downloads` `pause_download` `resume_download` `remove_download` `retry_download` `pause_all_downloads` `resume_all_downloads` `restart_aria2_engine` `get_download_engine_status` `get_download_dir` `validate_download_dir` `set_download_dir`
 
@@ -52,6 +54,10 @@ description: 通过 139PanNext CLI 或 MCP 管理中国移动云盘（139 云盘
 - `search_files`：`keyword` 必填（去首尾空白后 1..=100 字符，拒绝控制字符）；`type` 仅 `all`/`folder`/`file`（默认 `all`），只过滤「每页服务端返回的原始行」，服务端始终按全类型计数——当前页可能为空而 `hasMore=true`，可继续翻页或切回 `all`；`page` 1..=10000（默认 1）、`pageSize` 1..=100（默认 50）。不支持时间/大小排序筛选；结果是全盘跨目录的，后续操作需用 `namePath`/`parentFileId` 定位所在目录。
 - `get_download_url`：`remotePath` 与 `item` 二选一；`share_download_url` 需 `linkId` + `coId`。
 - `get_preview`（只读）：`remotePath` 与 `item` 二选一；图片/音频/视频/PDF 返回临时预览直链（`mode=url`），文本/代码返回最多 512KB 文本（`mode=text`，超限 `truncated=true`），Office/WPS 与未知类型返回 `mode=none` + `reason`（需下载后用本地应用打开）。临时直链与文本勿写入日志或转发他人。
+- `create_share`：`itemIds`（1..=50，仅 `personal_new` 域的文件/文件夹 contentID）、`expires`（`permanent`/`7d`/`1d`）、`password`（`auto` 需提取码、由服务端生成 / `none` 无需提取码），可选 `name`。成功后返回的 `linkUrl` 与 `passwd` 是敏感信息：仅在用户需要时展示或复制，不写日志。
+- `list_shares`：`qryType` 1=我发出的（默认）、2=我收到的；`page` 从 1 开始；`pageSize` 1..=100（默认 100）；返回 `total`/`hasMore`/`items`。
+- `revoke_shares`：`linkIds`（1..=50），逐条取消并返回 `total`/`succeeded`/`failed`/`allSucceeded`；部分失败按失败清单如实汇报，不要当成全部成功；取消不可恢复，先确认。
+- 他人分享转存到我的云盘：当前未提供能力。
 - `move_items` 需 `srcPaths`（数组）、`dstDir`、`copy`（布尔）；`remove_items` 需 `paths`（数组），仅 `personal_new` 域支持。
 - `add_url_downloads` 仅接受 `http://` / `https://`；`add_cloud_downloads` 的 `items` 与 `remotePaths` 至少给一个；普通文件逐项取直链，`personal_new` 文件夹由 139 服务端打包为 ZIP 后再交给 aria2（混合选择合并为一个 ZIP，`gids` 只含 1 个任务；ZIP 生成可能耗时数十秒到数分钟，随后才出现在 `list_downloads`）；其它云盘域选择文件夹返回 `ERR_ARCHIVE_*`。两者均支持 `wait`（布尔）与 `timeoutMs`（默认 60000），CLI 未指定 `wait` 时默认 true。
 - `remove_download` 只删任务，**永不删除本地文件**。
@@ -114,6 +120,18 @@ CLI 退出码与错误码一一对应（见仓库内 `docs/AI_NATIVE.md` §3）�
 1. 先说明「清空会永久删除回收站内全部项目且不可恢复，不影响本机文件」，取得用户明确确认
 2. `recycle_clear {}` → 检查 `status`/`failures`；`failures` 非空则逐条汇报
 3. `recycle_list` 复核剩余项目（仍有剩余则如实说明未完全清空）
+> 「把云盘里的 `/docs/report.docx` 生成一个 7 天有效、带提取码的分享链接；再帮我看看我发出的分享」
+
+1. `get_status` → 确认已登录
+2. `list_dir {"path":"/docs"}` → 取 `report.docx` 的 contentID
+3. 向用户确认创建分享；`create_share {"itemIds":["<contentID>"],"expires":"7d","password":"auto"}` → 将返回的 `linkUrl`/`passwd` 仅展示给用户，不入日志
+4. `list_shares {"qryType":1,"page":1}` → 核对新分享是否已出现在“我发出的”列表
+
+> 「取消我发出的那条分享 `<linkID>`」
+
+1. 先向用户复述将取消的分享名称与影响（链接立即失效且不可恢复）并确认
+2. `revoke_shares {"linkIds":["<linkID>"]}` → 检查 `allSucceeded`；若 `failed` 非空，逐条列出失败原因，不要宣称成功
+3. `list_shares {"qryType":1,"page":1}` → 复核列表
 
 ### CLI 命令
 
@@ -128,6 +146,9 @@ pannext-cli search_files --keyword 报告 --type all --page 1 --pageSize 20
 pannext-cli get_download_url --remotePath /docs/report.docx
 pannext-cli add_url_downloads --urls https://example.com/a.zip
 pannext-cli list_downloads
+pannext-cli list_shares --qryType 1 --page 1
+pannext-cli create_share --itemIds '["<contentID>"]' --expires 7d --password auto
+pannext-cli revoke_shares --linkIds '["<linkID>"]'
 pannext-cli enqueue_upload --localPaths D:\report.docx --remoteDir /docs --wait true
 pannext-cli set_transfer_settings --json '{"settings":{"downloadConcurrency":8,"uploadConcurrency":4}}'
 pannext-cli recycle_list --pageSize 50
@@ -151,4 +172,5 @@ pannext-cli recycle_clear
 - 凭据由 Windows DPAPI 加密存储于 `%APPDATA%\139PanNext\credential.bin`；`~/.cmcc139.json` 只读导入、绝不覆盖。
 - AI 不得在日志、回复或代码中输出 Authorization / Cookie 明文；不得在未经用户确认时执行删除、移动、取消任务或更改下载目录。
 - 永久删除（`recycle_delete_forever`）与清空回收站（`recycle_clear`）不可恢复；未经用户明确确认不得调用。`recycle_restore` 也应先确认目标，避免还原错项。
+- 分享链接与提取码属于访问凭据：仅在用户明确需要时展示或复制，不写入日志/错误/对话历史；`create_share` 的结果按用户要求最小化展示。取消分享前须确认目标。
 - 交互式浏览器登录与打开资源管理器需要 GUI，不在 CLI/MCP 暴露。

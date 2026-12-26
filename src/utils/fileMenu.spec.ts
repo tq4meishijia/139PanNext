@@ -122,14 +122,14 @@ describe('buildItemMenu：本机收藏 / 本机标签菜单项', () => {
     expect(favItem?.title).toContain('不写回云盘');
     expect(tagItem?.label).toBe('本机标签…');
     expect(tagItem?.title).toContain('仅保存在此设备');
-    // 原有菜单项保持不变
-    // 合并 F11 后：文件的首项是「预览」而不是「打开」，其余条目顺序不变
+    // 合并 F11 后文件首项为「预览」；合并 F06 后在标签与重命名之间增加「分享」
     expect(items.map((i) => i.id)).toEqual([
       'preview',
       'download',
       'direct-link',
       'toggle-favorite',
       'edit-tags',
+      'share',
       'rename',
       'move',
       'copy',

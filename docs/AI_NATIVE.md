@@ -17,7 +17,7 @@
         └──────────────┬────────────────────────────────┬────────────────┘
                        │                                │
               ┌────────▼─────────┐              ┌───────▼────────┐
-              │ src-tauri/src/ai/ │  46 个能力    │  ai::dispatch() │
+              │ src-tauri/src/ai/ │  49 个能力    │  ai::dispatch() │
               │ catalog + 参数校验 + 错误码映射   └───────┬────────┘
               └────────┬─────────┘                      │
             ┌──────────┴───────────┐          ┌─────────┴──────────┐
@@ -31,7 +31,7 @@
 
 | 文件 | 作用 |
 |---|---|
-| `src-tauri/src/ai/mod.rs` | 能力目录（46 项）、JSON Schema、参数校验、`AiContext::dispatch`、错误码映射 |
+| `src-tauri/src/ai/mod.rs` | 能力目录（49 项）、JSON Schema、参数校验、`AiContext::dispatch`、错误码映射 |
 | `src-tauri/src/ai/cli.rs` | CLI 参数解析、帮助文本、JSON/文本输出 |
 | `src-tauri/src/ai/mcp.rs` | MCP JSON-RPC 2.0 over stdio 服务端 |
 | `src-tauri/src/bin/pannext-cli.rs` | CLI 入口 |
@@ -43,7 +43,7 @@
 
 修改文件仅 3 处：`src-tauri/Cargo.toml`（新增 2 个 bin）、`src-tauri/src/lib.rs`（`pub mod ai;`）、`src-tauri/src/commands/download.rs`（抽出 `add_url_items` 内部函数供复用，命令行为完全不变）。
 
-## 2. 能力目录（46 项）
+## 2. 能力目录（49 项）
 
 | 分组 | 能力名 | 说明 |
 |---|---|---|
@@ -51,6 +51,8 @@
 | diagnostics | `app_version` `get_app_paths` `get_security_info` | 版本、路径与安全信息 |
 | files | `list_dir` `search_files` `create_folder` `rename_item` `move_items` `remove_items` `get_download_url` `get_preview` `share_list` `share_download_url` | 目录浏览、全盘关键词搜索、增删改移、直链、预览与分享 |
 | recycle | `recycle_list` `recycle_restore` `recycle_delete_forever` `recycle_clear` | F01 回收站（仅 `personal_new` 域）：列表分页（`cursor`/`pageSize`，默认 100）、还原、永久删除、清空；后三者提交后轮询 `/hcy/task/get` 到终态。`failures` 如实返回批内失败明细；永久删除/清空不可恢复，且其精确请求字段仍待真机复核，服务端报错会原样返回，不假成功 |
+| files | `list_dir` `create_folder` `rename_item` `move_items` `remove_items` `get_download_url` `share_list` `share_download_url` | 目录浏览、增删改移、直链与分享 |
+| share_manage | `create_share` `list_shares` `revoke_shares` | **我的分享管理**（区别于 `share_list` 解析他人分享链接）：创建分享、列出我发出/收到的分享、取消分享；请求按官方网页端实测字段构造，真机实测受客观条件限制（见 `src-tauri/src/protocol/share_manage_api.rs` 模块注释） |
 | transfer | `enqueue_upload` `list_transfers` `pause_transfer` `resume_transfer` `cancel_transfer` `retry_transfer` `clear_completed_transfers` `get_transfer_settings` `set_transfer_settings` | 上传队列与传输设置；`enqueue_upload` 支持 `wait=true` 同步等待 |
 | download | `add_cloud_downloads` `add_url_downloads` `list_downloads` `pause_download` `resume_download` `remove_download` `retry_download` `pause_all_downloads` `resume_all_downloads` `restart_aria2_engine` `get_download_engine_status` `get_download_dir` `validate_download_dir` `set_download_dir` | aria2 下载管理；引擎自动拉起；`add_*_downloads` 支持 `wait`/`timeoutMs`，CLI 一次性进程默认 `wait=true`（MCP 默认 `false` 可轮询）；`add_cloud_downloads` 的 `items`/`remotePaths` 可包含文件夹（仅 `personal_new`，见下方说明） |
 
@@ -95,7 +97,7 @@ cd ..
 |---|---|
 | `-h, --help` / `help [能力名]` | 总帮助 / 单个能力参数说明 |
 | `-V, --version` | 版本号 |
-| `ops` | 输出 46 个能力的名称、分组、描述、只读标记与 `inputSchema` |
+| `ops` | 输出 49 个能力的名称、分组、描述、只读标记与 `inputSchema` |
 | `--data-dir <PATH>` | 覆盖数据目录（默认 `%APPDATA%\139PanNext`；环境变量 `PANNEXT_DATA_DIR` 同效，便于测试隔离） |
 | `--format json\|text` | 输出格式，默认 `json` |
 | `--compact` | JSON 单行输出 |
@@ -154,6 +156,9 @@ MSYS_NO_PATHCONV=1 "$CLI" list_dir --path /
 "$CLI" get_download_url --remotePath /test/a.zip
 "$CLI" add_url_downloads --urls https://example.com/a.zip
 "$CLI" list_downloads
+"$CLI" list_shares --qryType 1 --page 1
+"$CLI" create_share --itemIds '["<contentID>"]' --expires 7d --password auto
+"$CLI" revoke_shares --linkIds '["<linkID>"]'
 "$CLI" enqueue_upload --localPaths C:\tmp\a.txt --remoteDir / --wait true --timeout 120000
 "$CLI" set_transfer_settings --json '{"settings":{"downloadConcurrency":8,"uploadConcurrency":4}}'
 "$CLI" recycle_list --pageSize 50
@@ -189,7 +194,7 @@ MSYS_NO_PATHCONV=1 "$CLI" list_dir --path /
 - 协议：MCP `2024-11-05`，JSON-RPC 2.0 / newline-delimited JSON（每行一条消息）。
 - `initialize` → `{protocolVersion, capabilities:{tools:{listChanged:false}}, serverInfo:{name:"139pannext",version}, instructions}`；`notifications/initialized` 无响应。
 - `ping` → `{}`；`resources/list` → `{"resources":[]}`；`prompts/list` → `{"prompts":[]}`。
-- `tools/list` → 46 个工具，每个包含 `name`、`description`（含分组、只读/写操作标记、参数说明）、`inputSchema`（`additionalProperties:false`）。
+- `tools/list` → 49 个工具，每个包含 `name`、`description`（含分组、只读/写操作标记、参数说明）、`inputSchema`（`additionalProperties:false`）。
 - `tools/call` → 参数 `{name, arguments}`；成功返回 `content:[{type:"text",text:"<JSON data>"}], isError:false`；业务失败返回 `isError:true` 且 `text` 为 `{"op":...,"error":{"code","message","exit_code"}}`。
 - JSON-RPC 错误仅用于协议层：`-32700` 解析错误、`-32600` 非法请求、`-32601` 未知方法、`-32602` 未知工具或 `arguments` 非对象。
 
@@ -214,12 +219,14 @@ Windows 路径为 `%USERPROFILE%\.workbuddy\skills\pannext`。Skill 内容以 `a
 
 ## 6. 约束与边界
 
+0. **我的分享管理（`share_manage`）**：`create_share` 仅支持 `personal_new` 域，`itemIds` 1..=50 项（去空白、去重），`expires` 仅 `permanent` / `7d` / `1d`，`password` 仅 `auto`（需提取码，服务端生成）/ `none`（无需提取码），可选 `name` 缺省为“分享文件”；成功结果含 `linkUrl` 与 `passwd`，**属于敏感信息，仅在用户明确需要时展示/复制，不得写入日志**。`list_shares` 的 `qryType`：1=我发出的（默认）、2=我收到的，`page` 从 1 开始，`pageSize` 1..=100（默认 100），返回 `total` / `hasMore` / `items`；我收到的分享在列表中的链接与提取码可能为空，仅按服务端返回展示，不臆造。`revoke_shares` 的 `linkIds` 1..=50，后端逐个调用 `delOutLink` 并汇总为 `{total,succeeded,failed:[{linkId,error}],allSucceeded}`——**部分失败不是整体成功**，必须如实汇报失败项与原因。取消分享不可恢复，执行前须向用户确认目标。他人分享“转存到我的云盘”当前未提供能力。
 1. **凭据共享、队列独立**：CLI/MCP 与桌面 App 共享 `%APPDATA%\139PanNext\` 的 DPAPI 凭据与设置；上传/下载任务队列在各自进程内，不跨进程同步。CLI 为一次性进程：`enqueue_upload` 需 `--wait true` 同步等待上传，`add_*_downloads` 默认 `wait=true` 同步等待下载（也可显式 `--wait false` 仅提交）；MCP 长驻进程默认 `wait=false`，可用 `list_downloads` / `list_transfers` 轮询。
 2. **凭据安全**：仅通过 DPAPI 密文持久化；`login_with_authorization` 的入参可能出现在 AI 对话/进程参数中，优先使用 `import_legacy_config` 或 `login_with_authorization` 后立即 `get_status` 核验，不要在日志中回显 authorization。
 3. **破坏性操作**：`remove_items`（移入回收站）、`move_items`、`cancel_transfer`、`remove_download` 属于写操作，Skill 要求 AI 执行前向用户确认目标路径。契约硬约束：`remove_download` 永不删除本地文件。
 4. **目录与引擎**：下载前 `validate_download_dir` 校验路径；`add_*_downloads` 自动启动 aria2，需保证 `aria2c.exe` 位于程序同目录或 `src-tauri/binaries/`。
 5. **参数严格校验**：未知参数、类型错误、缺少必填参数均在调用云端 API 前被拒绝（`ERR_PARAM` / `ERR_USAGE`），避免 AI 拼写错误造成副作用。
 6. **回收站（F01）**：`recycle_*` 仅支持 `personal_new` 域，其它域（`personal`/`family`/`group`/`share`）返回 `ERR_UNSUPPORTED`。`recycle_restore`/`recycle_delete_forever` 必填非空 `fileIds`；`recycle_clear` 无参数，会清空整个回收站（包括尚未加载的分页）。三者同步等待服务端异步任务：任务 `Failed`/业务失败返回 `ERR_API`，等待超时返回 `ERR_TIMEOUT`（任务可能仍在服务端执行，重试前先 `recycle_list` 核对），批内部分失败保留在返回的 `failures[]` 中。所有操作只影响云端回收站，不删除本机文件；永久删除与清空不可恢复，AI 必须先向用户确认。
+7. **我的分享能力边界**：`create_share` / `revoke_shares` 为写操作；`list_shares` 为只读。`share_list` 仍用于解析外部分享链接，和 `list_shares`（我的分享）不是同一能力。第一阶段不含“他人分享转存到我的云盘”。
 
 ## 7. 验证方式
 
@@ -227,7 +234,7 @@ Windows 路径为 `%USERPROFILE%\.workbuddy\skills\pannext`。Skill 内容以 `a
 # Rust 全量测试（协议/命令/AI 原生等全部测试）
 cd src-tauri && cargo test --all-targets && cd ..
 
-# 新增功能全量回归（需先构建调试二进制；覆盖 46 项能力、退出码矩阵、CLI 真实下载、MCP 协议与生命周期、Skill 一致性）
+# 新增功能全量回归（需先构建调试二进制；覆盖 49 项能力、退出码矩阵、CLI 真实下载、MCP 协议与生命周期、Skill 一致性）
 cd src-tauri && cargo build --bins && cd ..
 python scripts/test_ai_native.py --report target/ai_native_report.json
 

@@ -7,6 +7,7 @@ pub mod login_extract;
 pub mod search;
 pub mod preview;
 pub mod recycle;
+pub mod share_manage_api;
 pub mod sign;
 
 use serde_json::{json, Value};

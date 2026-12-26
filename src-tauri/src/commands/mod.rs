@@ -10,4 +10,5 @@ pub mod preview;
 pub mod recycle;
 pub mod session;
 pub mod thumbnails;
+pub mod share_manage;
 pub mod transfer;

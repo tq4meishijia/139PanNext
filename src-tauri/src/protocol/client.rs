@@ -725,8 +725,33 @@ impl CmccClient {
         let obj: Value = serde_json::from_slice(&raw).map_err(|_| ApiError::business("分享接口响应非 JSON"))?;
         let code = normalize_code(obj.get("code"));
         if obj.get("success") == Some(&Value::Bool(false)) || !["0000", "0", "S_OK"].contains(&code.as_str()) {
-            let msg = [v_str(obj.get("desc")), v_str(obj.get("message")), "分享接口失败".into()]
-                .into_iter().find(|s| !s.is_empty()).unwrap();
+            // 分享接口的失败原因常放在顶层 mcsCode（例如创建分享时 success=false 且 code=0）。
+            // 已核对的官方网页错误码在此映射为可读提示，其余错误码原样附在消息中，便于如实呈现。
+            let mcs_code = match obj.get("mcsCode") {
+                None | Some(Value::Null) => String::new(),
+                Some(Value::String(s)) => s.trim().to_string(),
+                Some(Value::Number(n)) => n.to_string(),
+                _ => String::new(),
+            };
+            let mapped = match mcs_code.as_str() {
+                "9470" | "200000768" | "200000767" => Some("分享失败，名称含敏感词"),
+                "200000400" => Some("分享失败：文件不存在，请重试"),
+                "200000403" => Some("分享失败：账号异常，请稍后重试"),
+                _ => None,
+            };
+            let base_msg = mapped
+                .map(|s| s.to_string())
+                .or_else(|| {
+                    [v_str(obj.get("desc")), v_str(obj.get("message"))]
+                        .into_iter()
+                        .find(|s| !s.is_empty())
+                })
+                .unwrap_or_else(|| "分享接口失败".to_string());
+            let msg = if mcs_code.is_empty() || mcs_code == "0000" {
+                base_msg
+            } else {
+                format!("{base_msg}（错误码 {mcs_code}）")
+            };
             return Err(ApiError::business(msg));
         }
         Ok(obj)
