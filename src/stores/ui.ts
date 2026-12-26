@@ -4,7 +4,7 @@ import type { BatchSummary } from '../utils/fileOps';
 export type ThemeMode = 'system' | 'light' | 'dark';
 export type DensityMode = 'compact' | 'comfortable' | 'relaxed';
 export type ViewMode = 'list' | 'grid';
-export type SectionKey = 'files' | 'downloads' | 'uploads' | 'shares';
+export type SectionKey = 'files' | 'downloads' | 'uploads' | 'shares' | 'recycle';
 export type ToastType = 'success' | 'error' | 'warning' | 'info';
 
 export interface ToastItem {

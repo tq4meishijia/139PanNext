@@ -305,3 +305,43 @@ pub struct AppPaths {
     pub legacy_config_path: String,
     pub aria2_bin_path: String,
 }
+
+// ── F01 回收站（personal_new）─────────────────────────────────────────────
+
+/// 回收站条目。`fileId/name/type/size` 与文件列表同族，`trashedAt/trashedReason/remainingTime`
+/// 为 `/hcy/recyclebin/list` 实测返回字段；缺失时用空串/0/None 容错。
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct RecycleItem {
+    pub id: String,
+    pub name: String,
+    pub size: u64,
+    pub is_dir: bool,
+    pub trashed_at: String,
+    pub trashed_reason: String,
+    /// 服务端原始 `remainingTime` 文本（量纲未留证，仅作展示回退）。
+    pub remaining_time: String,
+    /// 由 `remainingTime` 启发式估算的剩余天数；无法识别为 None。
+    pub remaining_days: Option<i64>,
+    pub parent_id: String,
+    pub trash_path: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct RecycleListResult {
+    pub items: Vec<RecycleItem>,
+    /// 下一页游标；为空表示没有更多。
+    pub next_cursor: String,
+}
+
+/// 异步回收站任务的最终结果。`status` 为归一化终态（当前只可能是 `Succeed`）；
+/// `failures` 非空表示任务整体成功但批内存在部分失败（`batchFileResults` 明细）。
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct RecycleTaskResult {
+    pub task_id: String,
+    pub status: String,
+    pub task_type: i64,
+    pub failures: Vec<TaskFailure>,
+}

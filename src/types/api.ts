@@ -246,3 +246,29 @@ export interface SearchFilesQuery {
   page?: number | null;
   pageSize?: number | null;
 }
+
+// ================= 回收站（F01 personal_new） =================
+export interface RecycleItem {
+  id: string;
+  name: string;
+  size: number | null;
+  isDir: boolean;
+  trashedAt: string | null;
+  trashedReason: string | null;
+  remainingTime: string | null;
+  remainingDays: number | null;
+  parentId: string | null;
+  trashPath: string | null;
+}
+
+export interface RecycleListResult {
+  items: RecycleItem[];
+  nextCursor: string | null;
+}
+
+export interface RecycleTaskResult {
+  taskId: string;
+  status: string;
+  taskType: string | null;
+  failures: TaskFailure[];
+}

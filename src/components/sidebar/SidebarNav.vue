@@ -6,6 +6,7 @@ import {
   HardDrive,
   Link2,
   PanelLeft,
+  Trash2,
 } from '@lucide/vue';
 import { useUiStore } from '../../stores/ui';
 import { useFilesStore } from '../../stores/files';
@@ -101,6 +102,18 @@ function goShares() {
       >
         <Link2 :size="16" :stroke-width="1.75" class="nav-icon" />
         <span v-if="!collapsed" class="nav-text">分享链接</span>
+      </button>
+
+      <button
+        type="button"
+        class="nav-item"
+        :class="{ active: ui.state.activeSection === 'recycle' }"
+        data-testid="nav-recycle"
+        :title="collapsed ? '回收站' : undefined"
+        @click="ui.setSection('recycle')"
+      >
+        <Trash2 :size="16" :stroke-width="1.75" class="nav-icon" />
+        <span v-if="!collapsed" class="nav-text">回收站</span>
       </button>
     </nav>
 

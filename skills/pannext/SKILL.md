@@ -1,6 +1,6 @@
 ---
 name: pannext
-description: 通过 139PanNext CLI 或 MCP 管理中国移动云盘（139 云盘）——列目录、全盘关键词搜索、查容量、获取直链、分享链接读取、移动/重命名/删除、上传本地文件、aria2 下载管理、传输并发与限速设置。当用户提到「139 云盘 / 中国移动云盘 / 139PanNext / 云盘文件 / 搜索文件 / 上传下载 / 直链 / 分享链接」并希望由 AI 直接执行时使用。
+description: 通过 139PanNext CLI 或 MCP 管理中国移动云盘（139 云盘）——列目录、全盘关键词搜索、查容量、获取直链、分享链接读取、移动/重命名/删除、回收站查看/还原/永久删除/清空、上传本地文件、aria2 下载管理、传输并发与限速设置。当用户提到「139 云盘 / 中国移动云盘 / 139PanNext / 云盘文件 / 搜索文件 / 回收站 / 上传下载 / 直链 / 分享链接」并希望由 AI 直接执行时使用。
 ---
 
 # 139PanNext AI 原生能力 Skill
@@ -12,6 +12,7 @@ description: 通过 139PanNext CLI 或 MCP 管理中国移动云盘（139 云盘
 - 用户要求查询/浏览/搜索 139 云盘文件、容量、目录结构
 - 用户要求获取云盘文件直链、解析分享链接（`linkId`/`password`）
 - 用户要求新建文件夹、重命名、移动/复制、删除（移入回收站）
+- 用户要求查看回收站、还原误删文件、永久删除回收站项目或清空回收站（仅个人云新版 `personal_new`）
 - 用户要求把本地文件或 HTTP/HTTPS 直链下载到本机、查看/暂停/恢复/重试下载任务
 - 用户要求上传本地文件到云盘、调整上传/下载并发与限速、更改默认下载目录
 - 用户要求登录态导入、会话刷新、查看登录状态
@@ -21,7 +22,7 @@ description: 通过 139PanNext CLI 或 MCP 管理中国移动云盘（139 云盘
 ## 核心工作流
 
 1. **确认登录态**：先 `get_status`（只读）。若 `loggedIn=false`，优先 `import_legacy_config`（只读导入 `~/.cmcc139.json`，不覆盖原文件），失败再请用户提供 Authorization 并调用 `login_with_authorization`。不要在对话中回显凭据。
-2. **发现能力（MCP 通道）**：首次调用 `tools/list` 获取 42 个工具的 `inputSchema`；CLI 通道用 `pannext-cli ops` 或 `pannext-cli help <能力名>`。
+2. **发现能力（MCP 通道）**：首次调用 `tools/list` 获取 46 个工具的 `inputSchema`；CLI 通道用 `pannext-cli ops` 或 `pannext-cli help <能力名>`。
 3. **只读探查**：写操作前先 `list_dir` 定位目标路径/`folderId`、确认 `isDir` 与 `domain`；只知道文件名、不确定所在目录时先用 `search_files` 按关键词全盘查找（返回 `namePath`/`idPath`/`parentFileId` 可用于定位）；下载前用 `validate_download_dir` 校验本地目录。
 4. **编排执行**：严格按 `inputSchema` 传参；破坏性操作（删除、移动、取消/移除任务）先向用户复述目标并确认；批量操作返回 `BatchOpResult`，需检查 `failed` 数组而不是只看 HTTP 成功。
 5. **结果核验**：写操作后用对应只读工具复核（`list_dir` / `list_downloads` / `list_transfers` / `get_status`）。
@@ -39,6 +40,7 @@ description: 通过 139PanNext CLI 或 MCP 管理中国移动云盘（139 云盘
 - `session`：`get_status` `get_quota` `refresh_session` `login_with_authorization` `import_legacy_config` `logout`
 - `diagnostics`：`app_version` `get_app_paths` `get_security_info`
 - `files`：`list_dir` `search_files` `create_folder` `rename_item` `move_items` `remove_items` `get_download_url` `get_preview` `share_list` `share_download_url`
+- `recycle`：`recycle_list` `recycle_restore` `recycle_delete_forever` `recycle_clear`
 - `transfer`：`enqueue_upload` `list_transfers` `pause_transfer` `resume_transfer` `cancel_transfer` `retry_transfer` `clear_completed_transfers` `get_transfer_settings` `set_transfer_settings`
 - `download`：`add_cloud_downloads` `add_url_downloads` `list_downloads` `pause_download` `resume_download` `remove_download` `retry_download` `pause_all_downloads` `resume_all_downloads` `restart_aria2_engine` `get_download_engine_status` `get_download_dir` `validate_download_dir` `set_download_dir`
 
@@ -53,6 +55,7 @@ description: 通过 139PanNext CLI 或 MCP 管理中国移动云盘（139 云盘
 - `move_items` 需 `srcPaths`（数组）、`dstDir`、`copy`（布尔）；`remove_items` 需 `paths`（数组），仅 `personal_new` 域支持。
 - `add_url_downloads` 仅接受 `http://` / `https://`；`add_cloud_downloads` 的 `items` 与 `remotePaths` 至少给一个；普通文件逐项取直链，`personal_new` 文件夹由 139 服务端打包为 ZIP 后再交给 aria2（混合选择合并为一个 ZIP，`gids` 只含 1 个任务；ZIP 生成可能耗时数十秒到数分钟，随后才出现在 `list_downloads`）；其它云盘域选择文件夹返回 `ERR_ARCHIVE_*`。两者均支持 `wait`（布尔）与 `timeoutMs`（默认 60000），CLI 未指定 `wait` 时默认 true。
 - `remove_download` 只删任务，**永不删除本地文件**。
+- 回收站 `recycle_*` 仅支持 `personal_new` 域（其它域 `ERR_UNSUPPORTED`），且只影响云端回收站、不删除本机文件。`recycle_list` 可选 `cursor`（上一页 `nextCursor`，首页不传）与 `pageSize`（1–100，默认 100），返回 `items`+`nextCursor`，`nextCursor` 为空表示没有更多。`recycle_restore` / `recycle_delete_forever` 必填非空字符串数组 `fileIds`；`recycle_clear` 无参数，清空整个回收站（含尚未加载的分页）。三者会同步等待服务端异步任务（内部轮询 `/hcy/task/get`，约 60 秒超时），返回 `taskId`/`status`/`taskType`/`failures`；`failures` 非空表示批内部分或全部失败，必须逐条汇报 `path`/`reason`，不能只报成功。**永久删除与清空不可恢复，执行前必须复述对象/影响并获得用户明确确认**；超时（`ERR_TIMEOUT`）时任务可能仍在服务端执行，先 `recycle_list` 核对再决定是否重试，不要盲目重复提交。
 - `enqueue_upload` 的 `localPaths` 必须是本机绝对路径；`wait=true` 时 `timeoutMs` 默认 60000（上限 600000），超时返回 `timedOut=true` 而非报错。
 - `set_transfer_settings` 的 `settings` 为对象，字段 camelCase：`downloadConcurrency` `uploadConcurrency` `defaultDownloadDir` `maxUploadBps` `maxDownloadBps`。
 - Windows Git Bash 下传云盘根路径 `/` 需 `MSYS_NO_PATHCONV=1`，否则会被 MSYS 改写成 Git 目录；PowerShell/cmd 无此问题。
@@ -66,6 +69,9 @@ description: 通过 139PanNext CLI 或 MCP 管理中国移动云盘（139 云盘
 | `ERR_PARAM` / `ERR_SETTINGS_INVALID` / `ERR_NOT_DIR` | 参数或域非法 | 对照 `inputSchema` 修正，不要重试原参数 |
 | `ERR_PATH_INVALID` / `ERR_PATH_NOT_WRITABLE` | 本地下载目录不可用 | 调 `validate_download_dir` 诊察，请用户换目录 |
 | `ERR_NETWORK` | 网络/接口超时 | 可重试一次；仍失败告知用户检查网络 |
+| `ERR_TIMEOUT` | 回收站任务在等待预算内未到终态（可能仍在服务端执行） | 先用 `recycle_list` 核对结果，再决定是否重试；不要宣称已成功或已失败 |
+| `ERR_UNSUPPORTED` | 回收站仅支持 `personal_new` | 告知用户当前存储域不支持，不要重试 |
+| `ERR_API` | 服务端业务失败（如任务 `Failed`、参数被拒、仍待真机复核的接口返回错误） | 原样向用户反馈服务端消息，不要假成功；核对后重试或改走官方页面 |
 | `ERR_ARIA2_CONNECT` | 下载引擎未连接 | 调 `restart_aria2_engine`，确认 `aria2c.exe` 存在 |
 | `ERR_TASK_START_FAILED` | 下载任务启动失败 | 检查 `failed` 明细与下载目录写权限 |
 | `ERR_ARCHIVE_EMPTY` | 所选文件夹为空，无可打包内容 | 告知用户目录为空，无需处理 |
@@ -96,6 +102,19 @@ CLI 退出码与错误码一一对应（见仓库内 `docs/AI_NATIVE.md` §3）�
 3. `enqueue_upload {"localPaths":["D:\\report.docx"],"remoteDir":"/docs","wait":true,"timeoutMs":120000}`
 4. 检查 `tasks[0].status == "completed"`；若 `failed` 非空则汇报 `error`
 
+> 「把回收站里那个误删的旧报告还原回来」
+
+1. `get_status` → 确认已登录且 `type == "personal_new"`
+2. `recycle_list {"pageSize":100}` → 按 `name`/`trashedAt` 匹配条目；未找到时用 `nextCursor` 作为 `cursor` 继续翻页
+3. 向用户确认目标名称后 `recycle_restore {"fileIds":["<fileId>"]}` → 检查返回的 `status` 与 `failures`（为空表示全部提交成功）
+4. `recycle_list` 复核该条目已不在回收站（还原后应回到原目录）
+
+> 「把回收站清空」
+
+1. 先说明「清空会永久删除回收站内全部项目且不可恢复，不影响本机文件」，取得用户明确确认
+2. `recycle_clear {}` → 检查 `status`/`failures`；`failures` 非空则逐条汇报
+3. `recycle_list` 复核剩余项目（仍有剩余则如实说明未完全清空）
+
 ### CLI 命令
 
 ```bash
@@ -111,6 +130,10 @@ pannext-cli add_url_downloads --urls https://example.com/a.zip
 pannext-cli list_downloads
 pannext-cli enqueue_upload --localPaths D:\report.docx --remoteDir /docs --wait true
 pannext-cli set_transfer_settings --json '{"settings":{"downloadConcurrency":8,"uploadConcurrency":4}}'
+pannext-cli recycle_list --pageSize 50
+pannext-cli recycle_restore --fileIds fileId1 --fileIds fileId2
+pannext-cli recycle_delete_forever --fileIds fileId1
+pannext-cli recycle_clear
 ```
 
 ### MCP 调用
@@ -119,6 +142,7 @@ pannext-cli set_transfer_settings --json '{"settings":{"downloadConcurrency":8,"
 {"jsonrpc":"2.0","id":1,"method":"tools/list"}
 {"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"list_dir","arguments":{"path":"/"}}}
 {"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"enqueue_upload","arguments":{"localPaths":["D:\\report.docx"],"remoteDir":"/docs","wait":true}}}
+{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"recycle_list","arguments":{"pageSize":50,"cursor":"<nextCursor>"}}}
 ```
 
 ## 安全边界
@@ -126,4 +150,5 @@ pannext-cli set_transfer_settings --json '{"settings":{"downloadConcurrency":8,"
 - 仅操作使用者本人的中国移动云盘账号；不做中间人代理、不装自签证书。
 - 凭据由 Windows DPAPI 加密存储于 `%APPDATA%\139PanNext\credential.bin`；`~/.cmcc139.json` 只读导入、绝不覆盖。
 - AI 不得在日志、回复或代码中输出 Authorization / Cookie 明文；不得在未经用户确认时执行删除、移动、取消任务或更改下载目录。
+- 永久删除（`recycle_delete_forever`）与清空回收站（`recycle_clear`）不可恢复；未经用户明确确认不得调用。`recycle_restore` 也应先确认目标，避免还原错项。
 - 交互式浏览器登录与打开资源管理器需要 GUI，不在 CLI/MCP 暴露。

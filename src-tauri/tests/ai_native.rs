@@ -167,6 +167,72 @@ async fn dispatch_partial_settings_and_download_wait_schema() {
     ctx.shutdown().await;
 }
 
+#[tokio::test]
+async fn recycle_ops_catalog_schema_and_dispatch_validation() {
+    let ops = catalog();
+    let find = |name: &str| ops.iter().find(|s| s.name == name).unwrap_or_else(|| panic!("缺少 op：{name}"));
+    for name in ["recycle_list", "recycle_restore", "recycle_delete_forever", "recycle_clear"] {
+        let spec = find(name);
+        assert_eq!(spec.group, "recycle", "{name} 应归入 recycle 组");
+        assert!(!spec.description.is_empty());
+    }
+    // 列表只读；写操作必须显式标记为非只读，供 MCP 客户端区分权限提示。
+    assert!(find("recycle_list").read_only);
+    for name in ["recycle_restore", "recycle_delete_forever", "recycle_clear"] {
+        assert!(!find(name).read_only, "{name} 会改变远端数据，不能标记为只读");
+    }
+    // recycle_list：cursor/pageSize 均可选，pageSize 为 integer。
+    let list = find("recycle_list");
+    assert!(!list.params.iter().find(|p| p.name == "cursor").unwrap().required);
+    let ps = list.params.iter().find(|p| p.name == "pageSize").unwrap();
+    assert!(!ps.required && ps.kind == "integer", "pageSize 可选且为 integer");
+    let list_schema = list.input_schema();
+    assert!(list_schema["required"].as_array().unwrap().is_empty());
+    assert_eq!(list_schema["properties"]["pageSize"]["type"], "integer");
+
+    // fileIds 必填的 string_array，且不能通过 schema 传入其它臆造字段。
+    for name in ["recycle_restore", "recycle_delete_forever"] {
+        let spec = find(name);
+        let ids = spec.params.iter().find(|p| p.name == "fileIds").unwrap();
+        assert!(ids.required && ids.kind == "string_array", "{name}.fileIds 必填 string_array");
+        let schema = spec.input_schema();
+        assert_eq!(schema["required"], json!(["fileIds"]), "{name} 只要求 fileIds");
+        assert_eq!(schema["properties"]["fileIds"]["type"], "array");
+        assert_eq!(schema["properties"]["fileIds"]["items"]["type"], "string");
+        assert_eq!(schema["additionalProperties"], false);
+    }
+    let clear_schema = find("recycle_clear").input_schema();
+    assert!(clear_schema["properties"].as_object().unwrap().is_empty(), "清空无参数");
+    // 原有 40+ ops 仍保留，新增 4 项不破坏目录唯一性。
+    assert!(ops.len() >= 44);
+
+    // dispatch 层校验：缺必填 / 错类型 / 多余字段都在本地判 ERR_PARAM，不会触达网络。
+    let ctx = AiContext::new(Some(test_dir("recycle-ops")));
+    for name in ["recycle_restore", "recycle_delete_forever"] {
+        let e = ctx.dispatch(name, &json!({})).await.unwrap_err();
+        assert_eq!(e.code, "ERR_PARAM", "{name} 缺 fileIds 应 ERR_PARAM");
+        let e = ctx.dispatch(name, &json!({"fileIds": "not-array"})).await.unwrap_err();
+        assert_eq!(e.code, "ERR_PARAM", "{name} fileIds 非数组应 ERR_PARAM");
+        let e = ctx.dispatch(name, &json!({"fileIds": ["a"], "bogus": 1})).await.unwrap_err();
+        assert_eq!(e.code, "ERR_PARAM", "{name} 多余字段应 ERR_PARAM");
+    }
+    let e = ctx.dispatch("recycle_list", &json!({"pageSize": "big"})).await.unwrap_err();
+    assert_eq!(e.code, "ERR_PARAM");
+    let e = ctx.dispatch("recycle_clear", &json!({"force": true})).await.unwrap_err();
+    assert_eq!(e.code, "ERR_PARAM");
+    // 参数合法但未登录 → 进入业务分支并返回 ERR_AUTH，而不是未知操作/无响应。
+    for (name, args) in [
+        ("recycle_list", json!({"pageSize": 20, "cursor": "c1"})),
+        ("recycle_restore", json!({"fileIds": ["a"]})),
+        ("recycle_delete_forever", json!({"fileIds": ["a", "b"]})),
+        ("recycle_clear", json!({})),
+    ] {
+        let e = ctx.dispatch(name, &args).await.unwrap_err();
+        assert_eq!(e.code, "ERR_AUTH", "{name} 已注册到 dispatch，未登录应返回 ERR_AUTH，实际：{} {}", e.code, e.message);
+    }
+    ctx.shutdown().await;
+}
+
 #[test]
 fn cli_binary_envelope_and_exit_code() {
     let exe = env!("CARGO_BIN_EXE_pannext-cli");
