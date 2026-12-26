@@ -10,6 +10,7 @@ import { useDownloadStore } from './stores/downloads';
 import { useTransferStore } from './stores/transfers';
 import { useSettingsStore } from './stores/settings';
 import { listenSafe, pickUploadFiles } from './api/client';
+import { floatWidgetMain } from './features/float/useFloatWidgetMain';
 
 import TopToolbar from './components/topbar/TopToolbar.vue';
 import SidebarNav from './components/sidebar/SidebarNav.vue';
@@ -190,6 +191,8 @@ onMounted(async () => {
   void downloads.init();
   void transfers.init();
   void settings.load();
+  // F18：启动主窗口侧的悬浮窗状态同步 + 监听悬浮窗的「打开主窗口/设置」通知；不主动创建悬浮窗。
+  void floatWidgetMain.init();
 
   unlistenNativeDrop = await listenSafe<NativeDropPayload>('native-drop', (payload) => {
     if (payload?.paths?.length) void handleDropPaths(payload.paths);
@@ -217,6 +220,7 @@ onBeforeUnmount(() => {
   downloads.dispose();
   transfers.dispose();
   auth.disposeListeners();
+  floatWidgetMain.dispose();
 });
 </script>
 

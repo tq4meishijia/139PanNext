@@ -23,6 +23,7 @@ import { useAuthStore } from '../../stores/auth';
 import { useSettingsStore } from '../../stores/settings';
 import StorageDomainSelect from './StorageDomainSelect.vue';
 import AnchoredMenu from '../common/AnchoredMenu.vue';
+import FloatWidgetToggle from '../../features/float/FloatWidgetToggle.vue';
 import { pickUploadFiles, pickUploadFolders } from '../../api/client';
 
 const ui = useUiStore();
@@ -272,6 +273,9 @@ defineExpose({
     >
       <Settings :size="20" :stroke-width="1.75" />
     </button>
+
+    <!-- F18：桌面悬浮窗开关（状态持久化在后端设置中） -->
+    <FloatWidgetToggle />
 
     <button
       type="button"

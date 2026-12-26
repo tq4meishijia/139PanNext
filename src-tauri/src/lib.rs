@@ -115,11 +115,20 @@ pub fn run() {
             commands::notifications::request_notification_permission,
             features::prevent_sleep::prevent_sleep_get_status,
             features::prevent_sleep::prevent_sleep_set_enabled,
+            // F18 桌面悬浮窗（features/float_window.rs）
+            features::float_window::float_get_state,
+            features::float_window::float_set_enabled,
+            features::float_window::float_pause_all,
+            features::float_window::float_resume_all,
+            features::float_window::float_open_main,
+            features::float_window::float_start_drag,
         ])
         .setup(|app| {
             let state = AppState::init(app_data_dir_path(app));
             app.manage(state.clone());
             state.install_app(&app.handle());
+            // F18：按持久化偏好恢复桌面悬浮窗（默认关闭；失败自动回退偏好，不影响主窗口）。
+            state.restore_float_on_startup();
 
             let show_item = MenuItemBuilder::with_id("tray-show", "显示 139PanNext").build(app)?;
             let quit_item = MenuItemBuilder::with_id("tray-quit", "退出").build(app)?;
@@ -158,6 +167,16 @@ pub fn run() {
             Ok(())
         })
         .on_window_event(|window, event| {
+            // F18：悬浮窗被系统途径关闭（Alt+F4 等）= 关闭悬浮窗偏好并销毁，不触碰主窗口。
+            if window.label() == features::float_window::FLOAT_WINDOW_LABEL {
+                if let WindowEvent::CloseRequested { api, .. } = event {
+                    api.prevent_close();
+                    if let Some(st) = window.app_handle().try_state::<Arc<AppState>>() {
+                        let _ = st.set_float_widget_enabled(false);
+                    }
+                }
+                return;
+            }
             if window.label() != "main" {
                 return;
             }

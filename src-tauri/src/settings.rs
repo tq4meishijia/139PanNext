@@ -37,6 +37,9 @@ pub struct PersistedSettings {
     /// F21：「传输时阻止系统空闲睡眠」开关，默认开启；旧配置缺省时也视为开启。
     #[serde(default = "default_true")]
     pub prevent_sleep: bool,
+    /// F18：桌面悬浮窗开启偏好（默认关闭；旧 settings.json 缺该字段时按 false 读取）。
+    #[serde(default)]
+    pub float_widget_enabled: bool,
 }
 
 fn default_type() -> String { "personal_new".into() }
@@ -59,6 +62,7 @@ impl Default for PersistedSettings {
             notify_on_complete: true,
             last_account: String::new(),
             prevent_sleep: true,
+            float_widget_enabled: false,
         }
     }
 }
