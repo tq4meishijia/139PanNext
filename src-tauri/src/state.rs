@@ -9,6 +9,7 @@ use crate::aria2::Aria2Manager;
 use crate::credential::{
     delete_credential_at, load_credential_from, save_credential_to, StoredCredential, CREDENTIAL_FILENAME,
 };
+use crate::features::notifications::NotificationService;
 use crate::login::LoginManager;
 use crate::path_utils::validate_dir_common;
 use crate::protocol::client::{CmccClient, HttpClients, SessionData};
@@ -29,6 +30,8 @@ pub struct AppState {
     pub login: Arc<LoginManager>,
     pub uploads: Arc<UploadManager>,
     pub aria2: Arc<Aria2Manager>,
+    /// 上传/下载终态通知的状态机与节流器（后台轮询每秒驱动）。
+    pub notifications: Arc<NotificationService>,
 }
 
 impl AppState {
@@ -82,6 +85,7 @@ impl AppState {
             login,
             uploads,
             aria2,
+            notifications: Arc::new(NotificationService::new()),
         });
         let _ = aria2_weak;
         state
@@ -117,10 +121,20 @@ impl AppState {
                     let _ = st.client().refresh_session_flow().await;
                 }
             }
+            let mut taskbar_tracker =
+                crate::features::taskbar_progress::TaskbarProgressTracker::default();
+            let mut last_taskbar: Option<crate::features::taskbar_progress::TaskbarStatus> = None;
+            let mut last_tooltip: Option<String> = None;
             loop {
                 tokio::time::sleep(std::time::Duration::from_secs(1)).await;
                 let Some(st) = weak.upgrade() else { break };
-                update_taskbar_progress(&st, &app2);
+                refresh_background_status(
+                    &st,
+                    &app2,
+                    &mut taskbar_tracker,
+                    &mut last_taskbar,
+                    &mut last_tooltip,
+                );
             }
         });
     }
@@ -281,24 +295,42 @@ pub fn mask_account(acct: &str) -> String {
     "****".into()
 }
 
-fn update_taskbar_progress(st: &AppState, app: &AppHandle) {
-    use tauri::window::ProgressBarState;
+/// 每秒刷新一次后台状态：任务完成通知、任务栏进度、托盘 tooltip。
+///
+/// 通知与进度失败都只记录日志，不允许影响传输任务与轮询本身。
+fn refresh_background_status(
+    st: &AppState,
+    app: &AppHandle,
+    taskbar_tracker: &mut crate::features::taskbar_progress::TaskbarProgressTracker,
+    last_taskbar: &mut Option<crate::features::taskbar_progress::TaskbarStatus>,
+    last_tooltip: &mut Option<String>,
+) {
+    use crate::features::taskbar_progress::{
+        apply_taskbar_status, apply_tray_tooltip, tray_tooltip,
+    };
     use tauri::Manager;
-    // ProgressBarState lives in tauri::window
-    let (active, up_total, up_done, _) = st.uploads.active_summary();
-    let dl_tasks = st.aria2.tasks.lock();
-    let mut dl_active = 0usize;
-    for t in dl_tasks.iter() {
-        if matches!(t.status, crate::types::DownloadStatus::Active | crate::types::DownloadStatus::Waiting) {
-            dl_active += 1;
+
+    let uploads = st.uploads.list();
+    let downloads = st.aria2.tasks.lock().clone();
+    let now_ms = crate::protocol::now_ms();
+    let enabled = st.settings.lock().notify_on_complete;
+
+    // 1) 上传/下载进入完成/失败终态：纯状态机合并 + 节流后发送系统通知。
+    st.notifications.tick(app, &uploads, &downloads, enabled, now_ms);
+
+    // 2) 任务栏进度：上传+下载按总字节合并，仅在状态变化时调用（避免每秒刷 API）。
+    let status = taskbar_tracker.update(&uploads, &downloads, now_ms);
+    if *last_taskbar != Some(status) {
+        if let Some(win) = app.get_webview_window("main") {
+            apply_taskbar_status(&win, status);
         }
+        *last_taskbar = Some(status);
     }
-    if let Some(win) = app.get_webview_window("main") {
-        if active + dl_active == 0 {
-            let _ = win.set_progress_bar(ProgressBarState { status: None, progress: Some(0) });
-        } else if up_total > 0 {
-            let pct = ((up_done.min(up_total) * 100 / up_total) as u64).min(100);
-            let _ = win.set_progress_bar(ProgressBarState { status: None, progress: Some(pct) });
-        }
+
+    // 3) 托盘 tooltip：空闲时恢复基础文案，活动/暂停时补充数量与总进度。
+    let tip = tray_tooltip(status, &uploads, &downloads);
+    if last_tooltip.as_deref() != Some(tip.as_str()) {
+        apply_tray_tooltip(app, &tip);
+        *last_tooltip = Some(tip);
     }
 }

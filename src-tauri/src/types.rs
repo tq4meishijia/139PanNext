@@ -165,6 +165,14 @@ pub struct TransferSettings {
     pub default_download_dir: String,
     pub max_upload_bps: u64,
     pub max_download_bps: u64,
+    /// 任务进入完成/失败终态时是否发送系统通知；旧前端载荷缺省为 true。
+    #[serde(default = "default_notify_on_complete")]
+    pub notify_on_complete: bool,
+}
+
+/// 「任务完成通知」默认开启；旧 settings.json / 旧前端载荷缺少字段时回退到该值。
+pub fn default_notify_on_complete() -> bool {
+    true
 }
 
 impl Default for TransferSettings {
@@ -175,6 +183,7 @@ impl Default for TransferSettings {
             default_download_dir: String::new(),
             max_upload_bps: 0,
             max_download_bps: 0,
+            notify_on_complete: true,
         }
     }
 }

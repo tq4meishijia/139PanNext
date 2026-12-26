@@ -118,6 +118,7 @@ export interface TransferSettings {
   defaultDownloadDir: string;  // 默认下载目录绝对路径
   maxUploadBps: number;        // 0 = 不限速；>0 为每秒字节数
   maxDownloadBps: number;      // 0 = 不限速；>0 映射 aria2 max-download-limit
+  notifyOnComplete?: boolean;  // 任务完成/失败系统通知开关；旧载荷缺失时视为 true
 }
 
 // ================= aria2 下载管理页 =================

@@ -3,6 +3,7 @@ pub mod aria2;
 pub mod commands;
 pub mod credential;
 pub mod login;
+pub mod features;
 pub mod path_utils;
 pub mod protocol;
 pub mod settings;
@@ -110,6 +111,8 @@ pub fn run() {
             commands::native::get_security_info,
             commands::native::get_app_paths,
             commands::native::app_version,
+            commands::notifications::get_notification_state,
+            commands::notifications::request_notification_permission,
         ])
         .setup(|app| {
             let state = AppState::init(app_data_dir_path(app));
