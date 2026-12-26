@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
-# Local-only Rust MSVC toolchain environment (no Visual Studio install needed on this machine).
+# Local Rust MSVC toolchain environment (no Visual Studio install needed on Windows with xwin/SDK tools).
 # rustup rust-lld linker + xwin CRT/SDK headers & libs + official MS SDK rc.exe + LLVM clang (--driver-mode=cl) + llvm-lib.
-export PATH="/c/Users/Administrator/.cargo/bin:/c/tmp/ms-sdk-bin:$PATH"
-LLDDIR="C://Users//Administrator//.rustup//toolchains//stable-x86_64-pc-windows-msvc//lib//rustlib//x86_64-pc-windows-msvc//bin"
+export PATH="$HOME/.cargo/bin:/c/tmp/ms-sdk-bin:$PATH"
+WINHOME="$(cygpath -m "$HOME")"
+LLDDIR="${WINHOME}/.rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/x86_64-pc-windows-msvc/bin"
 export RUSTFLAGS="-C linker=${LLDDIR}\\rust-lld.exe"
 export LIB="C://xwin-sdk//crt//lib//x86_64;C://xwin-sdk//sdk//lib//ucrt//x86_64;C://xwin-sdk//sdk//lib//um//x86_64"
 export INCLUDE="C://xwin-sdk//crt//include;C://xwin-sdk//sdk//include//ucrt;C://xwin-sdk//sdk//include//um;C://xwin-sdk//sdk//include//shared;C://xwin-sdk//sdk//include//winrt"

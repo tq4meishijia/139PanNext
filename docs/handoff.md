@@ -35,5 +35,9 @@
 ## 文档审阅与修正（2026-12-25）
 - [`README.md`](../README.md) 补全核心特性、环境要求与安装、配置说明、快速上手、常用命令、使用示例、常见问题、贡献指南与待补充项；修正 `v0.1.0` tag 状态、开发机硬编码路径与不可直接执行的 CLI 示例。
 - [`docs/QA_PLAN.md`](QA_PLAN.md) 修正不存在的 `--bin vector_runner` 命令并登记 AI 原生测试；[`docs/IPC_CONTRACT.md`](IPC_CONTRACT.md) §6 更新为「已落地」；[`PROJECT_STATE.md`](../PROJECT_STATE.md) 同步 Phase 6 与测试基线。
-- 待补充项集中在 `README.md` 末尾（许可证、CONTRIBUTING、CI、通用免 VS 脚本、公网分发地址、交互式真机登录验收）。
+- 待补充项集中在 `README.md` 末尾（许可证、CONTRIBUTING、CI、通用免 VS 脚本、公网分发地址、交互式真机登录验收；该条记录 2026-12-25 当时状态，后续变化见下方）。
 
+## 合规与公开设置（2026-12-26）
+- 新增 [`LICENSE`](../LICENSE)（专有软件许可，未授予开源许可）、[`THIRD_PARTY_NOTICES.md`](../THIRD_PARTY_NOTICES.md)、[`CONTRIBUTING.md`](../CONTRIBUTING.md)、[`SECURITY.md`](../SECURITY.md) 与 [`docs/PUBLIC_RELEASE_CHECK.md`](PUBLIC_RELEASE_CHECK.md)。
+- 公开前已移除仅本地的真实账号测试证据、探针配置与日志，并对跟踪文件中的开发机路径脱敏；Git 历史中仍保留旧路径字符串，未发现真实令牌。详细范围与残余风险见公开前检查记录。
+- 仍需人工处理：发布件内的第三方许可证全文与完整传递依赖清单、`aria2c.exe` 的 GPL 再分发配套材料、代码签名、自动更新托管、公开隐私政策与私下安全报告渠道的可用性。

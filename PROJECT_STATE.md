@@ -6,6 +6,7 @@
 
 ## 已完成（路径与证据）
 - Git/GitHub：初始提交 `04962fd` 已推送私有仓库；实现提交 `09944dc`（前端）、`4421c4a`（后端）、`a1208d0`（启动/Job Object/CDP 修复）、`3027d6a`（README/工具链脚本）、`2eb014a`（E2E 判据）、`14441e9`（秒传/缓存/批量条修复）
+- 公开与合规（2026-12-26）：完成公开前敏感信息清理与路径脱敏，补齐 `LICENSE`、`THIRD_PARTY_NOTICES.md`、`CONTRIBUTING.md`、`SECURITY.md`；仓库由私有调整为公开，记录见 [`docs/PUBLIC_RELEASE_CHECK.md`](docs/PUBLIC_RELEASE_CHECK.md)
 - 契约与设计：`docs/SPEC.md`、`docs/IPC_CONTRACT.md`、`DESIGN.md`（118 个唯一 testid 全部落位，孤儿 0）、`DECISIONS.md`（D01–D12）、`README.md`
 - 测试基线：`scripts/gen_vectors.py`、`scripts/verify_vectors.py`、`tests/vectors/protocol_vectors.json`（218 条，Python 与 Rust 双向 218/218 PASS）
 - 内建 aria2：`scripts/ensure-aria2.mjs`（官方 1.37.0 双 SHA256 校验）、`src-tauri/binaries/aria2c-x86_64-pc-windows-msvc.exe`、`tauri.conf.json` `externalBin`；Windows Job Object `KILL_ON_JOB_CLOSE` 保证宿主强杀后无孤儿
@@ -27,5 +28,5 @@
 
 ## 下一步（≤3 条，均为可选后续）
 1. 用户实际安装 NSIS 包后，可手动体验「内嵌 WebView2 登录窗」的完整交互式登录（本轮用已验证的旧配置一键导入 + DPAPI 免登完成全功能回归，内嵌登录窗真机点击登录路径尚未由真人操作）
-2. 分发渠道为 GitHub Releases（私有仓库，需仓库读取权限）：`v0.2.1` 由 Actions 从 tag 源码重建并上传安装包、CLI/MCP 与校验值；后续发版只需同步版本号并推送新 tag。
-3. 补齐 `README.md`「待补充项」：许可证、通用免 VS 编译脚本、代码签名与自动更新托管（详见 `README.md`）
+2. 分发渠道为 GitHub Releases（公开仓库）：`v0.2.1` 由 Actions 从 tag 源码重建并上传安装包、CLI/MCP 与校验值；后续发版只需同步版本号并推送新 tag。
+3. 持续治理：许可证与贡献/安全文档已补齐；仍需人工处理通用免 VS 编译脚本、代码签名、自动更新托管、公开隐私政策，以及发布件内实际附带第三方许可证文本与完整依赖清单（详见 `README.md` 和 `docs/PUBLIC_RELEASE_CHECK.md`）。

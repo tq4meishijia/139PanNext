@@ -3,10 +3,10 @@
 - 版本：v1.0（Phase 1 冻结基线，含下载管理 / aria2 范围变更）
 - 适用版本：`0.1.0`（MS 记法 `0.1.0.0`）
 - 技术栈：Tauri `2.13.1`（Rust `edition=2021`, `rust-version=1.85`）+ Vue `3.5.48` + Vite `8.4.5` + TypeScript `5.9.3`，**彻底去掉 Python**
-- 金标准（只读，绝不修改）：
-  - `C:/Users/Administrator/agents/workbuddy/2026-12-23-22-56-27/cmcc139/client.py`（1369 行，真实账号全量验证）
-  - `C:/Users/Administrator/agents/workbuddy/2026-12-23-22-56-27/cmcc139/browser_login.py`（339 行）
-  - `C:/Users/Administrator/agents/workbuddy/2026-12-23-22-56-27/139PanNext/DECISIONS.md`（D01–D08）
+- 金标准（开发阶段只读参考，绝不修改；原文件不在本仓库内）：
+  - `cmcc139/client.py`（原实现 1369 行，真实账号全量验证）
+  - `cmcc139/browser_login.py`（原实现 339 行）
+  - 前序工作区的 `DECISIONS.md`（D01–D08；仓库内现行决策以 [`DECISIONS.md`](../DECISIONS.md) 为准）
 - 配套契约：`docs/IPC_CONTRACT.md`（命令名、参数、返回类型、事件、错误前缀的唯一来源；serde 统一 camelCase）。
 
 ## 0. 硬性纪律与 P0 规则

@@ -175,7 +175,7 @@
     "CLEAN": "最终兜底清理云端 139pannext-e2e- 前缀自有目录、测试下载记录并恢复备份设置"
   },
   "runCommands": {
-    "offlineSelfCheck": "cd /d C:\\Users\\Administrator\\agents\\workbuddy\\2026-12-23-22-56-27\\139PanNext && \"C:/tmp/cmcc139-setup/venv-e2e/Scripts/python.exe\" -B tests/e2e/run_e2e.py --self-check",
+    "offlineSelfCheck": "python -B tests/e2e/run_e2e.py --self-check",
     "runWithExe": "\"C:/tmp/cmcc139-setup/venv-e2e/Scripts/python.exe\" -B tests/e2e/run_e2e.py --exe \"C:/full/path/to/139PanNext.exe\" --evidence-dir evidence/e2e-run1",
     "attachExisting": "\"C:/tmp/cmcc139-setup/venv-e2e/Scripts/python.exe\" -B tests/e2e/run_e2e.py --attach <cdpPort>",
     "localHttpSelftest": "\"C:/tmp/cmcc139-setup/venv-e2e/Scripts/python.exe\" -B tests/e2e/local_http.py --selftest"
