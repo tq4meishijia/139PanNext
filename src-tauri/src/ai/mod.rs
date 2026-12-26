@@ -168,6 +168,18 @@ const OPS: &[OpSpec] = &[
     OpSpec { name: "set_download_dir", group: "download", description: "校验并设置默认下载目录，立即生效并持久化", read_only: false, params: &[
         p!("path", "string", true, "新的本地下载目录路径"),
     ] },
+    // ── F01 回收站（personal_new）──────────────────────────────────────────
+    OpSpec { name: "recycle_list", group: "recycle", description: "列出回收站项目（个人云新版；分页，返回 items 与 nextCursor；其它存储域返回 ERR_UNSUPPORTED）", read_only: true, params: &[
+        p!("cursor", "string", false, "上一页返回的 nextCursor；缺省为首页"),
+        p!("pageSize", "integer", false, "每页条数，默认 100（上限 100）"),
+    ] },
+    OpSpec { name: "recycle_restore", group: "recycle", description: "从回收站还原指定项目并等待服务端异步任务完成（个人云新版）；任务失败/超时返回错误，批内部分失败在 failures 中如实返回", read_only: false, params: &[
+        p!("fileIds", "string_array", true, "回收站列表返回的 fileId 列表（去重后提交）"),
+    ] },
+    OpSpec { name: "recycle_delete_forever", group: "recycle", description: "永久删除回收站指定项目（不可恢复，个人云新版）并等待异步任务；精确业务字段尚待真机复核，服务端报错会如实返回", read_only: false, params: &[
+        p!("fileIds", "string_array", true, "回收站列表返回的 fileId 列表（去重后提交）"),
+    ] },
+    OpSpec { name: "recycle_clear", group: "recycle", description: "清空回收站（不可恢复，个人云新版）并等待异步任务；请求字段尚待真机复核，服务端报错会如实返回", read_only: false, params: &[] },
 ];
 
 impl OpSpec {
@@ -518,6 +530,27 @@ impl AiContext {
                 }
                 client.clear_dir_cache();
                 ok(BatchOpResult { total: succeeded + failed.len(), succeeded, failed })
+            }
+            // ── F01 回收站（personal_new）──
+            "recycle_list" => {
+                let cursor = opt_s(a, "cursor").filter(|c| !c.trim().is_empty());
+                let page_size = u64_arg(a, "pageSize").map(|n| n.min(100) as u32).unwrap_or(100);
+                let res = client.recycle_list(cursor.as_deref(), page_size).await.map_err(to_ipc_err)?;
+                ok(res)
+            }
+            "recycle_restore" => {
+                let ids = arr_s(a, "fileIds");
+                let res = client.recycle_restore(&ids).await.map_err(to_ipc_err)?;
+                ok(res)
+            }
+            "recycle_delete_forever" => {
+                let ids = arr_s(a, "fileIds");
+                let res = client.recycle_delete_forever(&ids).await.map_err(to_ipc_err)?;
+                ok(res)
+            }
+            "recycle_clear" => {
+                let res = client.recycle_clear().await.map_err(to_ipc_err)?;
+                ok(res)
             }
             "get_download_url" => {
                 let eff_domain = opt_s(a, "domain").filter(|x| !x.is_empty()).unwrap_or_else(|| client.domain_type());

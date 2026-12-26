@@ -188,15 +188,15 @@ def main() -> int:
         check("CLI ops JSON 信封", ops["code"] == 0 and ops["body"]["ok"] is True and ops["body"]["op"] == "ops")
         catalog = ops["body"]["data"]
         names = [o["name"] for o in catalog]
-        check("能力总数 40", len(catalog) == 40, f"实际 {len(catalog)}")
+        check("能力总数 44", len(catalog) == 44, f"实际 {len(catalog)}")
         check("能力名唯一", len(set(names)) == len(names))
         check("全部带 inputSchema", all(o["inputSchema"]["type"] == "object" and
                                         o["inputSchema"]["additionalProperties"] is False for o in catalog))
         schema_by_name = {o["name"]: o["inputSchema"] for o in catalog}
         required_by_name = {o["name"]: o["inputSchema"]["required"] for o in catalog}
 
-        # ── B. 40 项能力逐项帮助与必填校验 ────────────────────────────────
-        print("[B] 40 项能力逐项 help 与必填参数校验")
+        # ── B. 44 项能力逐项帮助与必填校验 ────────────────────────────────
+        print("[B] 44 项能力逐项 help 与必填参数校验")
         for name in names:
             h = run_cli(args.cli, data_dir, ["help", name])
             check(f"help {name}", h["code"] == 0 and name in h["stdout"], h["stderr"][:120])
@@ -287,8 +287,8 @@ def main() -> int:
                   r["body"]["error"]["code"] == "ERR_ARIA2_CONNECT", r["stdout"][:200])
             check("契约：CLI 退出不删已下载文件", os.path.isfile(target))
 
-        # ── F. MCP 协议与 40 项工具 ──────────────────────────────────────
-        print("[F] MCP 协议帧与 40 项工具调用")
+        # ── F. MCP 协议与 44 项工具 ──────────────────────────────────────
+        print("[F] MCP 协议帧与 44 项工具调用")
         mcp = McpSession(args.mcp, data_dir)
         try:
             init = mcp.call("initialize", {"protocolVersion": "2024-11-05"})
@@ -297,7 +297,7 @@ def main() -> int:
             mcp.notify("notifications/initialized")
             check("MCP ping", mcp.call("ping")["result"] == {})
             tl = mcp.call("tools/list")["result"]["tools"]
-            check("MCP tools/list 数量与一致", len(tl) == 40 and [t["name"] for t in tl] == names)
+            check("MCP tools/list 数量与一致", len(tl) == 44 and [t["name"] for t in tl] == names)
             check("MCP 工具描述含分组", all("[" in t["description"] and
                                         ("只读" in t["description"] or "写操作" in t["description"]) for t in tl))
             check("MCP resources/list", mcp.call("resources/list")["result"] == {"resources": []})

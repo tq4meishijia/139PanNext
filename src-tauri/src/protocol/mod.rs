@@ -3,6 +3,7 @@ pub mod client;
 pub mod crypto;
 pub mod json_ext;
 pub mod login_extract;
+pub mod recycle;
 pub mod sign;
 
 use serde_json::{json, Value};

@@ -189,3 +189,29 @@ export interface TransferUpdatedPayload { task: TransferTask } // transfer://upd
 export interface NativeDropPayload { paths: string[] }          // native-drop
 // login://status 的 payload 即 LoginProgress
 // download://status 的 payload 即 DownloadEngineStatus
+
+// ================= 回收站（F01 personal_new） =================
+export interface RecycleItem {
+  id: string;
+  name: string;
+  size: number | null;
+  isDir: boolean;
+  trashedAt: string | null;
+  trashedReason: string | null;
+  remainingTime: string | null;
+  remainingDays: number | null;
+  parentId: string | null;
+  trashPath: string | null;
+}
+
+export interface RecycleListResult {
+  items: RecycleItem[];
+  nextCursor: string | null;
+}
+
+export interface RecycleTaskResult {
+  taskId: string;
+  status: string;
+  taskType: string | null;
+  failures: TaskFailure[];
+}

@@ -6,8 +6,13 @@ use parking_lot::RwLock;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 
-use crate::types::{FileItem, Quota};
+use crate::types::{FileItem, Quota, RecycleListResult, RecycleTaskResult};
 use super::json_ext::{data_or_empty, obj_get, v_bool, v_f64, v_str, v_u64};
+use super::recycle::{
+    normalize_ids, parse_recycle_list_now, parse_task_data, task_outcome, ParsedTask,
+    summarize_failures, RECYCLE_PAGE_SIZE, RECYCLE_PAGE_SIZE_MAX, TASK_POLL_INTERVAL_MS,
+    TASK_TIMEOUT_SECS, TRASH_TASK_TIMEOUT_SECS,
+};
 use super::sign::{full_signed_headers, json_dumps};
 use super::{
     ApiError, ApiErrorKind, QUOTA_URL, ROUTE_URL, SHARE_AES_KEY_HEX, SHARE_BASE_URL,
@@ -801,6 +806,15 @@ impl CmccClient {
         }
     }
 
+    /// 回收站操作的前置登录校验：未登录时直接 ERR_AUTH，避免把空凭据发到远端再得到含糊错误。
+    fn need_login(&self, op: &str) -> Result<(), ApiError> {
+        if self.is_logged_in() {
+            Ok(())
+        } else {
+            Err(ApiError::new(ApiErrorKind::Auth, format!("当前未登录，请先登录后再{op}")))
+        }
+    }
+
     pub async fn create_folder(&self, parent_path: &str, name: &str) -> Result<(), ApiError> {
         self.need_personal_new("mkdir")?;
         let name = name.trim();
@@ -855,11 +869,177 @@ impl CmccClient {
         self.need_personal_new("remove")?;
         let item = self.resolve(path).await?;
         let host = self.personal_host();
-        self.signed_post(&format!("{host}/recyclebin/batchTrash"), Some(json!({
+        let resp = self.signed_post(&format!("{host}/recyclebin/batchTrash"), Some(json!({
             "fileIds": [item.id],
         })), "移入回收站", 30).await?;
+        let task_id = task_id_from(&resp);
+        if task_id.is_empty() {
+            // 兼容：旧版/测试桩的 batchTrash 可能只返回业务成功而无 taskId（历史语义为“已提交”）。
+            return Ok(());
+        }
+        // 实测 batchTrash 返回 data.taskId，随后轮询 /hcy/task/get 直到 Succeed。
+        let task = self.recycle_wait_task(&task_id, TRASH_TASK_TIMEOUT_SECS).await?;
+        if task.status != "Succeed" {
+            let mut msg = format!("移入回收站失败（taskId={}，服务端状态={}）", task.task_id, task.raw_status);
+            if !task.failures.is_empty() {
+                msg.push_str(&format!("；{}", summarize_failures(&task.failures)));
+            }
+            return Err(ApiError::business(msg));
+        }
+        if !task.failures.is_empty() {
+            return Err(ApiError::business(format!("移入回收站失败：{}", summarize_failures(&task.failures))));
+        }
+        self.clear_dir_cache();
         Ok(())
     }
+
+    // ── F01 回收站（personal_new）────────────────────────────────────────
+
+    /// 拉取一页回收站列表。`page_cursor` 为 None/空串表示首页；返回 `next_cursor` 为空即没有更多。
+    /// 请求体按实测证据仅含 `pageInfo:{pageSize, pageCursor}`，不臆造其它参数。
+    pub async fn recycle_list(&self, page_cursor: Option<&str>, page_size: u32) -> Result<RecycleListResult, ApiError> {
+        self.need_personal_new("回收站列表")?;
+        self.need_login("查看回收站")?;
+        self.init_hosts().await?;
+        let host = self.personal_host();
+        let size = if page_size == 0 { RECYCLE_PAGE_SIZE } else { page_size.min(RECYCLE_PAGE_SIZE_MAX) };
+        let cursor = page_cursor.map(str::trim).filter(|c| !c.is_empty());
+        let body = json!({
+            "pageInfo": {"pageSize": size, "pageCursor": cursor},
+        });
+        let resp = self.signed_post(&format!("{host}/recyclebin/list"), Some(body), "获取回收站列表", 30).await?;
+        let data = resp.get("data").filter(|d| d.is_object());
+        let Some(data) = data else {
+            return Err(ApiError::business("回收站列表响应格式异常（缺少 data 对象）"));
+        };
+        if let Some(items) = data.get("items") {
+            if !items.is_array() && !items.is_null() {
+                return Err(ApiError::business("回收站列表响应格式异常（items 不是数组）"));
+            }
+        }
+        Ok(parse_recycle_list_now(data))
+    }
+
+    /// 轮询 `/hcy/task/get` 直到终态或超时。超时返回 `ERR_TIMEOUT`（不谎报成功）。
+    pub async fn recycle_wait_task(&self, task_id: &str, timeout_secs: u64) -> Result<ParsedTask, ApiError> {
+        let host = self.personal_host();
+        let timeout = timeout_secs.max(1);
+        let deadline = tokio::time::Instant::now() + Duration::from_secs(timeout);
+        let mut last_status: String;
+        loop {
+            let resp = self
+                .signed_post(
+                    &format!("{host}/hcy/task/get"),
+                    Some(json!({ "taskId": task_id })),
+                    "查询回收站任务",
+                    15,
+                )
+                .await?;
+            let data = resp.get("data").filter(|d| d.is_object());
+            let Some(data) = data else {
+                return Err(ApiError::business("回收站任务状态响应格式异常（缺少 data 对象）"));
+            };
+            let task = parse_task_data(data, task_id).map_err(ApiError::business)?;
+            last_status = task.raw_status.clone();
+            if task.status != "Running" {
+                return Ok(task);
+            }
+            let now = tokio::time::Instant::now();
+            if now >= deadline {
+                break;
+            }
+            let remain = deadline - now;
+            let step = Duration::from_millis(TASK_POLL_INTERVAL_MS).min(remain);
+            tokio::time::sleep(step).await;
+        }
+        Err(ApiError::new(
+            ApiErrorKind::Other,
+            format!(
+                "ERR_TIMEOUT:回收站任务轮询超时（{timeout} 秒，taskId={task_id}，最后状态={last_status}）；任务可能仍在服务端执行，请稍后刷新回收站确认"
+            ),
+        ))
+    }
+
+    /// 提交回收站批量动作 → 等待任务完成 → 归一化结果；失败/取消一律错误，成功但批内部分失败时
+    /// 在结果 `failures` 中如实返回明细。
+    async fn recycle_submit_and_wait(
+        &self,
+        endpoint: &str,
+        body: Value,
+        scene: &str,
+        op_name: &str,
+    ) -> Result<RecycleTaskResult, ApiError> {
+        let host = self.personal_host();
+        let resp = self.signed_post(&format!("{host}{endpoint}"), Some(body), scene, 30).await?;
+        let task_id = task_id_from(&resp);
+        if task_id.is_empty() {
+            return Err(ApiError::business(format!(
+                "服务端未返回任务 ID，无法确认{op_name}是否完成，请刷新回收站核对"
+            )));
+        }
+        let task = self.recycle_wait_task(&task_id, TASK_TIMEOUT_SECS).await?;
+        // 无论成功/失败都清目录缓存：任务可能已部分生效，下次列表必须回源。
+        self.clear_dir_cache();
+        task_outcome(task, op_name).map_err(ApiError::business)
+    }
+
+    /// 从回收站还原（`/recyclebin/batchRestore`）。证据等级：网页 JS 路由表确认端点，字段待真机实测。
+    pub async fn recycle_restore(&self, ids: &[String]) -> Result<RecycleTaskResult, ApiError> {
+        self.need_personal_new("回收站还原")?;
+        self.need_login("使用回收站")?;
+        let clean = normalize_ids(ids).map_err(|e| ApiError::new(ApiErrorKind::Other, e))?;
+        self.init_hosts().await?;
+        self.recycle_submit_and_wait(
+            "/recyclebin/batchRestore",
+            json!({ "fileIds": clean }),
+            "还原回收站项目",
+            "还原",
+        )
+        .await
+    }
+
+    /// 永久删除回收站项目。证据等级：网页先 `file/batchDelete` 或任务动作再轮询 `/hcy/task/get`，
+    /// 精确业务字段尚未单独留证；按同族 `{fileIds:[...]}` 提交，服务端报错时如实上抛。
+    pub async fn recycle_delete_forever(&self, ids: &[String]) -> Result<RecycleTaskResult, ApiError> {
+        self.need_personal_new("回收站永久删除")?;
+        self.need_login("使用回收站")?;
+        let clean = normalize_ids(ids).map_err(|e| ApiError::new(ApiErrorKind::Other, e))?;
+        self.init_hosts().await?;
+        self.recycle_submit_and_wait(
+            "/file/batchDelete",
+            json!({ "fileIds": clean }),
+            "永久删除回收站项目",
+            "永久删除",
+        )
+        .await
+    }
+
+    /// 清空回收站（`/recyclebin/clear`）。证据等级：网页 JS 路由表确认端点（动作 203），字段待真机实测。
+    pub async fn recycle_clear(&self) -> Result<RecycleTaskResult, ApiError> {
+        self.need_personal_new("清空回收站")?;
+        self.need_login("使用回收站")?;
+        self.init_hosts().await?;
+        let resp = self
+            .recycle_submit_and_wait("/recyclebin/clear", json!({}), "清空回收站", "清空回收站")
+            .await?;
+        eprintln!(
+            "[audit] recycle.clear succeeded taskId={} taskType={} failures={}",
+            resp.task_id,
+            resp.task_type,
+            resp.failures.len()
+        );
+        Ok(resp)
+    }
+}
+
+/// 从提交类响应中提取任务 ID：优先 `data.taskId`，兜底顶层 `taskId`；都没有返回空串。
+fn task_id_from(resp: &Value) -> String {
+    let d = data_or_empty(resp);
+    let id = v_str(d.get("taskId"));
+    if !id.trim().is_empty() {
+        return id;
+    }
+    v_str(resp.get("taskId"))
 }
 
 pub fn normalize_code(v: Option<&Value>) -> String {

@@ -6,6 +6,7 @@ import type { FileItem, NativeDropPayload } from './types/api';
 import { useUiStore } from './stores/ui';
 import { useAuthStore } from './stores/auth';
 import { useFilesStore } from './stores/files';
+import { useRecycleStore } from './stores/recycle';
 import { useDownloadStore } from './stores/downloads';
 import { useTransferStore } from './stores/transfers';
 import { useSettingsStore } from './stores/settings';
@@ -15,6 +16,7 @@ import TopToolbar from './components/topbar/TopToolbar.vue';
 import SidebarNav from './components/sidebar/SidebarNav.vue';
 import StatusBar from './components/StatusBar.vue';
 import FilesView from './views/FilesView.vue';
+import RecycleBinView from './views/RecycleBinView.vue';
 import DownloadManagerView from './components/download/DownloadManagerView.vue';
 import UploadTasksView from './components/upload/UploadTasksView.vue';
 import TransferDrawer from './components/transfer/TransferDrawer.vue';
@@ -32,6 +34,7 @@ import DropUploadOverlay from './components/common/DropUploadOverlay.vue';
 const ui = useUiStore();
 const auth = useAuthStore();
 const files = useFilesStore();
+const recycle = useRecycleStore();
 const downloads = useDownloadStore();
 const transfers = useTransferStore();
 const settings = useSettingsStore();
@@ -102,7 +105,9 @@ function anyModalOpen(): boolean {
       files.state.moveCopyMode ||
       files.state.deleteOpen ||
       files.state.downloadConfirmOpen ||
-      files.state.directLink.open,
+      files.state.directLink.open ||
+      recycle.state.confirmDelete ||
+      recycle.state.confirmClear,
   );
 }
 
@@ -141,7 +146,8 @@ function onGlobalKeydown(e: KeyboardEvent) {
   }
   if (key === 'F5' || ((e.ctrlKey || e.metaKey) && (key === 'r' || key === 'R'))) {
     e.preventDefault();
-    void files.refresh();
+    if (currentSection.value === 'recycle') void recycle.refresh();
+    else void files.refresh();
     return;
   }
   if ((e.ctrlKey || e.metaKey) && (key === 'n' || key === 'N')) {
@@ -228,6 +234,7 @@ onBeforeUnmount(() => {
       <main class="main-workspace">
         <DownloadManagerView v-if="currentSection === 'downloads'" />
         <UploadTasksView v-else-if="currentSection === 'uploads'" />
+        <RecycleBinView v-else-if="currentSection === 'recycle'" />
         <FilesView v-else />
         <TransferDrawer />
       </main>
