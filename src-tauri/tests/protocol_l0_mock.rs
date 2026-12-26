@@ -424,7 +424,7 @@ async fn run_upload_case(mode: usize) -> (pannext_lib::types::TransferTask, Arc<
     std::fs::write(&file, vec![0xABu8; 32 * 1024]).unwrap();
 
     let client = make_client(&server.base, Arc::new(HttpClients::new()));
-    let ts = TransferSettings { download_concurrency: 4, upload_concurrency: 2, default_download_dir: dir.to_string_lossy().to_string(), max_upload_bps: 0, max_download_bps: 0 };
+    let ts = TransferSettings { download_concurrency: 4, upload_concurrency: 2, default_download_dir: dir.to_string_lossy().to_string(), max_upload_bps: 0, max_download_bps: 0, notify_on_complete: true };
     let mgr = UploadManager::new(client, ts);
     mgr.spawn_scheduler();
     let ids = mgr.enqueue(vec![file.to_string_lossy().to_string()], "/".into()).unwrap();
@@ -508,7 +508,7 @@ async fn u21_scheduler_dynamic_concurrency_and_state_machine() {
         paths.push(p.to_string_lossy().to_string());
     }
     let client = make_client(&server.base, Arc::new(HttpClients::new()));
-    let ts = TransferSettings { download_concurrency: 4, upload_concurrency: 1, default_download_dir: dir.to_string_lossy().to_string(), max_upload_bps: 0, max_download_bps: 0 };
+    let ts = TransferSettings { download_concurrency: 4, upload_concurrency: 1, default_download_dir: dir.to_string_lossy().to_string(), max_upload_bps: 0, max_download_bps: 0, notify_on_complete: true };
     let mgr = UploadManager::new(client, ts);
     mgr.spawn_scheduler();
     let ids = mgr.enqueue(paths, "/".into()).unwrap();
@@ -571,7 +571,7 @@ fn mgr_settings(mgr: &UploadManager) -> TransferSettings {
         upload_concurrency: mgr.upload_concurrency(),
         default_download_dir: String::new(),
         max_upload_bps: 0,
-        max_download_bps: 0,
+        max_download_bps: 0, notify_on_complete: true,
     }
 }
 

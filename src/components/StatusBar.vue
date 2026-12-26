@@ -6,6 +6,7 @@ import { useFilesStore, DOMAIN_LABELS } from '../stores/files';
 import { useDownloadStore } from '../stores/downloads';
 import { useTransferStore } from '../stores/transfers';
 import { authApi } from '../api/auth';
+import { summarizeTransferProgress } from '../utils/transferProgress';
 import pkg from '../../package.json';
 
 const ui = useUiStore();
@@ -39,6 +40,11 @@ const hostShort = computed(() => {
 });
 
 const domainLabel = computed(() => DOMAIN_LABELS[files.state.domain]);
+
+// 与任务栏进度同口径：上传+下载按总字节合并，空闲时返回 null 不占位。
+const transferSummary = computed(() =>
+  summarizeTransferProgress(transfers.state.uploadTasks, downloads.state.tasks),
+);
 </script>
 
 <template>
@@ -48,6 +54,10 @@ const domainLabel = computed(() => DOMAIN_LABELS[files.state.domain]);
       <span v-if="files.state.selectedIds.length" class="sb-selected">· 已选 {{ files.state.selectedIds.length }} 项</span>
       <span class="sb-sep">|</span>
       <span :title="auth.state.status?.personalHost || domainLabel">{{ domainLabel }} · {{ hostShort }}</span>
+      <template v-if="transferSummary.label">
+        <span class="sb-sep">|</span>
+        <span class="sb-transfer" data-testid="statusbar-transfer-progress">{{ transferSummary.label }}</span>
+      </template>
     </div>
     <div class="sb-right">
       <button type="button" class="sb-login-btn" @click="auth.openLoginDialog()">
@@ -81,6 +91,11 @@ const domainLabel = computed(() => DOMAIN_LABELS[files.state.domain]);
 }
 .sb-selected {
   color: var(--accent-ink);
+}
+.sb-transfer {
+  color: var(--ink-secondary);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 .sb-sep {
   color: var(--border-strong);

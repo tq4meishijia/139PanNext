@@ -122,7 +122,7 @@ fn download_dir_validation_boundaries_and_probe_cleanup() {
     assert_eq!(merge_transfer_settings(&base, &base.transfer_settings()).unwrap().default_download_dir, base.default_download_dir);
 
     // 并发 clamp
-    let ts2 = TransferSettings { download_concurrency: 999, upload_concurrency: 0, default_download_dir: base.default_download_dir.clone(), max_upload_bps: 0, max_download_bps: 0 };
+    let ts2 = TransferSettings { download_concurrency: 999, upload_concurrency: 0, default_download_dir: base.default_download_dir.clone(), max_upload_bps: 0, max_download_bps: 0, notify_on_complete: true };
     let m = merge_transfer_settings(&base, &ts2).unwrap();
     assert_eq!(m.download_concurrency, 32);
     assert_eq!(m.upload_concurrency, 1);

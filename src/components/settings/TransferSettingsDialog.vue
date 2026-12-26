@@ -7,6 +7,7 @@ import { useUiStore } from '../../stores/ui';
 import { transfersApi } from '../../api/transfers';
 import { downloadsApi } from '../../api/downloads';
 import { nativeApi } from '../../api/native';
+import { notificationsApi, permissionHint } from '../../api/notifications';
 import { pickDirectory } from '../../api/client';
 import { formatGb } from '../../utils/format';
 import { validateConcurrency } from '../../utils/downloadMeta';
@@ -25,6 +26,7 @@ const form = reactive({
   defaultDownloadDir: '',
   uploadLimitKb: '0',
   downloadLimitKb: '0',
+  notifyOnComplete: true,
 });
 
 const snapshot = ref('');
@@ -37,6 +39,7 @@ const saving = ref(false);
 const confirmDiscard = ref(false);
 const pathInputRef = ref<HTMLInputElement | null>(null);
 const securityNote = ref('');
+const notifyHint = ref('');
 
 function snapshotOfForm(): string {
   return JSON.stringify(form);
@@ -79,6 +82,7 @@ watch(
         if (p.appDataDir) securityNote.value = securityNote.value || `配置目录：${p.appDataDir}`;
       }).catch(() => {});
       saveError.value = '';
+      notifyHint.value = '';
       pathState.value = 'idle';
       pathMsg.value = '';
       normalizedDir.value = '';
@@ -94,6 +98,7 @@ watch(
       form.defaultDownloadDir = s.defaultDownloadDir || '';
       form.uploadLimitKb = String(Math.round((s.maxUploadBps || 0) / 1024));
       form.downloadLimitKb = String(Math.round((s.maxDownloadBps || 0) / 1024));
+      form.notifyOnComplete = s.notifyOnComplete !== false;
       normalizedDir.value = s.defaultDownloadDir || '';
       snapshot.value = JSON.stringify({
         downloadConcurrency: form.downloadConcurrency,
@@ -101,7 +106,15 @@ watch(
         defaultDownloadDir: form.defaultDownloadDir,
         uploadLimitKb: form.uploadLimitKb,
         downloadLimitKb: form.downloadLimitKb,
+        notifyOnComplete: form.notifyOnComplete,
       });
+      // 主动读取一次权限，被拒/未知时如实提示（失败不打断设置加载）。
+      void notificationsApi
+        .getState()
+        .then((ns) => {
+          if (props.open) notifyHint.value = permissionHint(ns.permission);
+        })
+        .catch(() => {});
       loaded.value = true;
     }
   },
@@ -194,9 +207,25 @@ async function save() {
       defaultDownloadDir: normalizedDir.value || form.defaultDownloadDir.trim(),
       maxUploadBps: Math.max(0, Number(form.uploadLimitKb) || 0) * 1024,
       maxDownloadBps: Math.max(0, Number(form.downloadLimitKb) || 0) * 1024,
+      notifyOnComplete: form.notifyOnComplete,
     };
-    const saved = await transfersApi.setTransferSettings(payload);
-    settingsStore.applySaved(saved);
+    await settingsStore.save(payload);
+    snapshot.value = snapshotOfForm();
+    // 开启通知时请求系统权限；权限未就绪不当作保存失败，但保持对话框展示诚实提示。
+    let hint = '';
+    if (payload.notifyOnComplete) {
+      try {
+        const ns = await notificationsApi.requestPermission();
+        hint = permissionHint(ns.permission);
+      } catch {
+        hint = permissionHint('unknown');
+      }
+    }
+    notifyHint.value = hint;
+    if (hint) {
+      ui.pushToast({ type: 'warning', message: '设置已保存，但系统通知权限未就绪，任务完成时可能不会弹窗' });
+      return;
+    }
     emit('close');
     ui.pushToast({ type: 'success', message: '下载/上传并发与保存路径已保存并生效' });
   } catch (e) {
@@ -302,6 +331,28 @@ async function save() {
         <label class="limit-item">上传限速（KB/s，0 不限速）<input v-model="form.uploadLimitKb" type="number" min="0" class="input limit-input" /></label>
         <label class="limit-item">下载限速（KB/s，0 不限速）<input v-model="form.downloadLimitKb" type="number" min="0" class="input limit-input" /></label>
         <p v-if="ulLimitErr || dlLimitErr" class="error-text">{{ ulLimitErr || dlLimitErr }}</p>
+      </section>
+
+      <section class="setting-block">
+        <label class="notify-row" for="notify-on-complete">
+          <input
+            id="notify-on-complete"
+            v-model="form.notifyOnComplete"
+            type="checkbox"
+            class="notify-checkbox"
+            data-testid="notify-on-complete-toggle"
+          />
+          <span class="notify-text">
+            <span class="notify-title">任务完成通知</span>
+            <span class="muted-text">上传或下载任务完成/失败时发送 Windows 系统通知；多项任务会合并提醒，避免批量完成时连续弹窗。</span>
+          </span>
+        </label>
+        <p
+          v-if="notifyHint && form.notifyOnComplete"
+          class="notify-hint"
+          role="status"
+          data-testid="notify-permission-hint"
+        >{{ notifyHint }}</p>
       </section>
 
       <div v-if="confirmDiscard" class="discard-bar" role="alert">
@@ -428,6 +479,38 @@ async function save() {
 }
 .limit-input {
   width: 100%;
+}
+.notify-row {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  cursor: pointer;
+}
+.notify-checkbox {
+  margin-top: 2px;
+  width: 16px;
+  height: 16px;
+  accent-color: var(--accent, #0a84ff);
+  flex-shrink: 0;
+}
+.notify-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.notify-title {
+  font-size: var(--text-sm);
+  color: var(--ink);
+  font-weight: 500;
+}
+.notify-hint {
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-sm);
+  background: var(--warning-bg);
+  color: var(--warning-ink);
+  font-size: var(--text-xs);
+  line-height: 1.5;
 }
 .unsaved-badge {
   display: inline-flex;

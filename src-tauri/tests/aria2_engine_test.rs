@@ -99,7 +99,7 @@ async fn aria2_real_engine_downloads_and_controls_tasks() {
         upload_concurrency: 2,
         default_download_dir: dir.to_string_lossy().to_string(),
         max_upload_bps: 0,
-        max_download_bps: 0,
+        max_download_bps: 0, notify_on_complete: true,
     };
     let mgr = Arc::new(Aria2Manager::new());
     let st = mgr.start(&settings).await.expect("start aria2 engine");
