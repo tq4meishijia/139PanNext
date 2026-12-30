@@ -88,12 +88,26 @@ function runAction(key?: string) {
 }
 .toast-card {
   pointer-events: auto;
+  position: relative;
   background: var(--surface);
   border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-lg);
   box-shadow: var(--shadow-md);
-  padding: var(--space-3);
+  padding: 12px 12px 12px 16px;
+  overflow: hidden;
 }
+.toast-card::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 3px;
+  background: var(--accent);
+}
+.toast-success::before { background: var(--success); }
+.toast-error::before { background: var(--danger); }
+.toast-warning::before { background: var(--warning); }
 .toast-main {
   display: flex;
   align-items: flex-start;

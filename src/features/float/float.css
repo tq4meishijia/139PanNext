@@ -1,4 +1,4 @@
-/* ============================================================
+﻿/* ============================================================
    F18 桌面悬浮窗（index.html?mode=float）
    窗口：320×188 逻辑像素，透明、无边框、置顶、不抢焦点。
    根节点留 5px 透明边距绘制自绘卡片与阴影；主题变量与主窗口共用 tokens.css。
@@ -40,10 +40,8 @@ html.float-mode body {
   position: absolute;
   inset: 5px;
   z-index: 0;
-  border-radius: 12px;
-  background:
-    radial-gradient(120% 90% at 0% 0%, color-mix(in srgb, var(--accent) 9%, transparent), transparent 58%),
-    var(--surface);
+  border-radius: 8px;
+  background: var(--surface);
   border: 1px solid var(--border);
   box-shadow:
     0 4px 12px rgba(15, 23, 42, 0.22),
@@ -96,7 +94,7 @@ html.float-mode body {
   display: grid;
   place-items: center;
   color: var(--on-accent);
-  background: linear-gradient(140deg, var(--accent), color-mix(in srgb, var(--accent) 72%, #1e3a8a));
+  background: var(--accent);
   box-shadow: 0 1px 2px rgba(37, 99, 235, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.25);
 }
 
@@ -283,13 +281,13 @@ html.float-mode body {
   height: 100%;
   min-width: 0;
   border-radius: inherit;
-  background: linear-gradient(90deg, var(--accent), color-mix(in srgb, var(--accent) 76%, #60a5fa));
+  background: var(--accent);
   transition: width 0.35s var(--ease-out, ease), background-color 0.2s ease;
   will-change: width;
 }
 
 .float-meter.is-download .float-meter-fill {
-  background: linear-gradient(90deg, var(--success), color-mix(in srgb, var(--success) 78%, #60a5fa));
+  background: var(--success);
 }
 
 .float-meter.is-paused .float-meter-fill {
@@ -407,7 +405,7 @@ html.float-mode body {
 .sk {
   display: block;
   border-radius: var(--radius-full);
-  background: linear-gradient(90deg, var(--surface-inset) 25%, var(--surface-hover) 50%, var(--surface-inset) 75%);
+  background: var(--surface-inset);
   background-size: 200% 100%;
   animation: float-shimmer 1.3s linear infinite;
 }

@@ -1,125 +1,136 @@
-/* src/styles/tokens.css — 139PanNext Design Tokens (Light default + Dark + Density) */
+/* src/styles/tokens.css — 139PanNext Fluent 2 Design Tokens (Light + Dark + Density) */
 :root,
 [data-theme="light"] {
   color-scheme: light;
 
-  /* A1 品牌与主色 */
-  --font-sans: "Segoe UI Variable Text", "Segoe UI", "Microsoft YaHei UI", "Microsoft YaHei", system-ui, sans-serif;
+  /* 字体（WinUI 3 / Fluent 2 Segoe UI Variable） */
+  --font-sans: "Segoe UI Variable Text", "Segoe UI Variable", "Segoe UI", "Microsoft YaHei UI", "Microsoft YaHei", system-ui, sans-serif;
   --font-mono: "Cascadia Mono", "Consolas", "JetBrains Mono", monospace;
 
-  --accent: #2563eb;              /* 实心主按钮底（配白字 5.17:1） */
-  --accent-hover: #1d4ed8;        /* 主按钮 hover 底 */
-  --accent-active: #1e40af;       /* 主按钮按下底 */
-  --accent-ink: #1d4ed8;          /* 文字态链接/选中文字（on accent-soft 5.85:1） */
-  --accent-soft: #e8f0fe;         /* 选中背景、次级强调底 */
-  --accent-soft-hover: #dcebff;   /* 选中项 hover */
+  /* Fluent 2 Brand / Communication Blue */
+  --accent: #0f6cbd;              /* colorBrandBackground */
+  --accent-hover: #115ea3;        /* colorBrandBackgroundHover */
+  --accent-active: #0e4775;       /* colorBrandBackgroundPressed */
+  --accent-ink: #0f6cbd;          /* colorBrandForeground1 */
+  --accent-soft: #ebf3fc;         /* colorBrandBackground2 */
+  --accent-soft-hover: #e0ecf9;
   --on-accent: #ffffff;
 
-  /* 表面层级 */
-  --bg: #f5f7fa;                  /* 窗口画布/列表底 */
-  --surface: #ffffff;             /* 工具栏、侧栏、表格头、弹窗、卡片 */
-  --surface-hover: #f0f3f8;       /* 行/按钮 hover（中性） */
-  --surface-active: #e3ebf7;      /* 按下/展开导航底 */
-  --surface-inset: #eef2f7;       /* 输入框只读框、进度轨道、面包屑底 */
-  --overlay-backdrop: rgba(15, 23, 42, 0.42);
+  /* Fluent 2 表面层级（Mica 灰画布 + 白色 Layer 卡片） */
+  --bg: #f3f3f3;                  /* 窗口画布（类 Mica 纯色） */
+  --surface: #ffffff;             /* 工具栏、卡片、表格、弹窗 */
+  --surface-sidebar: #f7f7f7;     /* NavigationView 侧栏浅灰 */
+  --surface-hover: #f5f5f5;       /* 行/控件 hover */
+  --surface-active: #ebebeb;      /* 按下/选中态 */
+  --surface-inset: #f0f0f0;       /* 输入框背景、分段控件底、进度轨道 */
+  --surface-card: #ffffff;        /* 列表外层卡片 */
+  --overlay-backdrop: rgba(0, 0, 0, 0.30);
 
-  /* 描边 */
-  --border: #d8e0eb;              /* 常规面板/输入框 1px 描边 */
-  --border-subtle: #e5eaf2;       /* 表格行分隔、浮层细边 */
-  --border-strong: #b7c3d4;       /* 拖拽/强分组边 */
+  /* Fluent 2 描边 */
+  --border: #d1d1d1;              /* colorNeutralStroke1 */
+  --border-subtle: #e5e5e5;       /* colorNeutralStroke2 */
+  --border-subtle-2: #ededed;
+  --border-strong: #b8b8b8;
+  --control-stroke: rgba(0, 0, 0, 0.07); /* WinUI ControlElevationBorder */
 
-  /* 文字（全部 ≥4.5:1） */
-  --ink: #1a2333;                 /* 主文字（on bg 14.4 / on surface 15.1） */
-  --ink-secondary: #3f4c5e;       /* 次主文字（on surface 8.4） */
-  --muted: #5b6779;               /* 辅助文字（on bg 5.34 / on surface 5.74） */
-  --placeholder: #5b6779;         /* 占位符同 muted，禁止更浅 */
+  /* 文字（对比度均 ≥4.5:1） */
+  --ink: #242424;                 /* colorNeutralForeground1 */
+  --ink-secondary: #424242;       /* colorNeutralForeground2 */
+  --muted: #616161;               /* colorNeutralForeground3 */
+  --placeholder: #616161;
   --on-danger: #ffffff;
 
-  /* 语义四件套（背景 + 深文字，对比度均 ≥4.79:1） */
-  --info-bg: #e8f0fe;     --info-ink: #1d4ed8;      /* 5.85 */
-  --success-bg: #f0fdf4;  --success-ink: #15803d;   /* 4.79 */
-  --warning-bg: #fffbeb;  --warning-ink: #b45309;   /* 4.84 */
-  --danger-bg: #fef2f2;   --danger-ink: #b91c1c;    /* 5.91 */
-  --danger: #dc2626;      /* 危险实心按钮底（白字 4.83:1） */
-  --danger-hover: #b91c1c;
-  --success: #15803d;     /* 状态点/进度完成 */
-  --warning: #b45309;     /* 状态点/警示图标（文字用 --warning-ink） */
+  /* Fluent 2 状态色 */
+  --info-bg: #ebf3fc;     --info-ink: #0f6cbd;
+  --success-bg: #dff6dd;  --success-ink: #0e700e;
+  --warning-bg: #fff4ce;  --warning-ink: #8a5300;
+  --danger-bg: #fdf3f2;   --danger-ink: #bc2f2a;
+  --danger: #c42b1c;
+  --danger-hover: #a82519;
+  --success: #107c10;
+  --warning: #f7630c;
 
-  /* 文件类型图标固有色（非文字，仅 16px 图标着色） */
-  --icon-folder: #d97706;
-  --icon-folder-fill: #fbbf24;
-  --icon-image: #059669;
-  --icon-video: #2563eb;
-  --icon-audio: #7c3aed;  /* 纯色小图标允许，禁渐变 */
-  --icon-archive: #b45309;
-  --icon-doc: #2563eb;
-  --icon-sheet: #15803d;
-  --icon-generic: #64748b;
+  /* 文件类型图标固有色（纯色 16px 图标，无渐变） */
+  --icon-folder: #d48806;
+  --icon-folder-fill: #ffca28;
+  --icon-image: #107c10;
+  --icon-video: #0f6cbd;
+  --icon-audio: #5c2e91;
+  --icon-archive: #986f0b;
+  --icon-doc: #0f6cbd;
+  --icon-sheet: #107c10;
+  --icon-generic: #616161;
 
-  /* 阴影（仅浮层使用） */
-  --shadow-sm: 0 2px 8px rgba(15, 23, 42, 0.08);
-  --shadow-md: 0 8px 24px rgba(15, 23, 42, 0.12), 0 2px 6px rgba(15, 23, 42, 0.06);
-  --shadow-lg: 0 20px 48px rgba(15, 23, 42, 0.18), 0 4px 12px rgba(15, 23, 42, 0.08);
+  /* Fluent 2 阴影系统（ambient + key 双层） */
+  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.06), 0 0 1px rgba(0, 0, 0, 0.04);
+  --shadow-sm: 0 2px 4px rgba(0, 0, 0, 0.14), 0 0 2px rgba(0, 0, 0, 0.12);
+  --shadow-md: 0 8px 16px rgba(0, 0, 0, 0.14), 0 0 2px rgba(0, 0, 0, 0.12);
+  --shadow-lg: 0 32px 64px rgba(0, 0, 0, 0.16), 0 2px 8px rgba(0, 0, 0, 0.12);
 
-  /* 焦点环 */
-  --focus-ring: 0 0 0 2px var(--surface), 0 0 0 4px #2563eb;
+  /* WinUI 焦点视觉（外层深色环 + 内层白衬底） */
+  --focus-outer: #000000;
+  --focus-ring: 0 0 0 2px var(--surface), 0 0 0 4px var(--focus-outer);
 }
 
 [data-theme="dark"] {
   color-scheme: dark;
 
-  --accent: #2563eb;              /* 实心按钮保持 #2563eb 以保证白字 5.17:1 */
-  --accent-hover: #3b82f6;
-  --accent-active: #1d4ed8;
-  --accent-ink: #60a5fa;          /* 深色下文字态主色（on surface 6.71:1） */
-  --accent-soft: #1b2f52;         /* 选中底（配 --accent-ink 5.24:1） */
-  --accent-soft-hover: #223c68;
+  --accent: #0f6cbd;
+  --accent-hover: #115ea3;
+  --accent-active: #0e4775;
+  --accent-ink: #62abf5;          /* Fluent dark brandForeground1 */
+  --accent-soft: #1b2c3d;
+  --accent-soft-hover: #233a52;
   --on-accent: #ffffff;
 
-  --bg: #0f131a;
-  --surface: #171c26;
-  --surface-hover: #1f2633;
-  --surface-active: #263042;
-  --surface-inset: #121721;
-  --overlay-backdrop: rgba(3, 7, 18, 0.62);
+  --bg: #202020;                  /* 深色 Mica 画布 */
+  --surface: #2b2b2b;             /* 深色 Layer 卡片 */
+  --surface-sidebar: #252525;
+  --surface-hover: #383838;
+  --surface-active: #323232;
+  --surface-inset: #1f1f1f;
+  --surface-card: #2b2b2b;
+  --overlay-backdrop: rgba(0, 0, 0, 0.48);
 
-  --border: #2c3647;
-  --border-subtle: #232c3a;
-  --border-strong: #43516a;
+  --border: #454545;
+  --border-subtle: #383838;
+  --border-subtle-2: #333333;
+  --border-strong: #5a5a5a;
+  --control-stroke: rgba(255, 255, 255, 0.08);
 
-  --ink: #eef2f8;                 /* on surface 15.19 */
-  --ink-secondary: #c2cad6;       /* on surface 10.33 */
-  --muted: #94a3b8;               /* on surface 6.66 / on bg 7.26 */
-  --placeholder: #94a3b8;
+  --ink: #ffffff;
+  --ink-secondary: #d6d6d6;
+  --muted: #a6a6a6;
+  --placeholder: #a6a6a6;
 
-  --info-bg: #172a4d;     --info-ink: #60a5fa;      /* 5.60 */
-  --success-bg: #14291f;  --success-ink: #4ade80;   /* 8.90 */
-  --warning-bg: #2b2416;  --warning-ink: #fbbf24;   /* 9.20 */
-  --danger-bg: #2b1a1e;   --danger-ink: #f87171;    /* 5.98 */
-  --danger: #dc2626;
-  --danger-hover: #ef4444;
-  --success: #4ade80;
-  --warning: #fbbf24;
+  --info-bg: #1b2c3d;     --info-ink: #62abf5;
+  --success-bg: #17321b;  --success-ink: #6ccb5f;
+  --warning-bg: #3d2f17;  --warning-ink: #f8d12a;
+  --danger-bg: #3d1d1c;   --danger-ink: #f1707a;
+  --danger: #c42b1c;
+  --danger-hover: #d13438;
+  --success: #6ccb5f;
+  --warning: #f7630c;
 
-  --icon-folder: #fbbf24;
-  --icon-folder-fill: #f59e0b;
-  --icon-image: #34d399;
-  --icon-video: #60a5fa;
-  --icon-audio: #a78bfa;
-  --icon-archive: #fbbf24;
-  --icon-doc: #60a5fa;
-  --icon-sheet: #4ade80;
-  --icon-generic: #94a3b8;
+  --icon-folder: #ffca28;
+  --icon-folder-fill: #e8b30b;
+  --icon-image: #6ccb5f;
+  --icon-video: #62abf5;
+  --icon-audio: #b28dff;
+  --icon-archive: #f8d12a;
+  --icon-doc: #62abf5;
+  --icon-sheet: #6ccb5f;
+  --icon-generic: #a6a6a6;
 
-  --shadow-sm: 0 2px 8px rgba(0, 0, 0, 0.32);
-  --shadow-md: 0 8px 24px rgba(0, 0, 0, 0.42), 0 2px 6px rgba(0, 0, 0, 0.28);
-  --shadow-lg: 0 20px 48px rgba(0, 0, 0, 0.55), 0 4px 12px rgba(0, 0, 0, 0.35);
+  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.28);
+  --shadow-sm: 0 2px 4px rgba(0, 0, 0, 0.4), 0 0 2px rgba(0, 0, 0, 0.24);
+  --shadow-md: 0 8px 16px rgba(0, 0, 0, 0.45), 0 0 2px rgba(0, 0, 0, 0.24);
+  --shadow-lg: 0 32px 64px rgba(0, 0, 0, 0.55), 0 2px 8px rgba(0, 0, 0, 0.32);
 
-  --focus-ring: 0 0 0 2px var(--surface), 0 0 0 4px #60a5fa;
+  --focus-outer: #ffffff;
 }
 
 :root {
-  /* A2 结构层：间距（4 的倍数） */
   --space-1: 4px;
   --space-2: 8px;
   --space-3: 12px;
@@ -130,49 +141,51 @@
   --space-10: 40px;
   --space-12: 48px;
 
-  /* 圆角 */
-  --radius-sm: 6px;
-  --radius-md: 8px;
-  --radius-lg: 10px;
+  /* Fluent 2 圆角尺度：控件 4px，浮层/卡片 4–8px */
+  --radius-xs: 3px;
+  --radius-sm: 4px;
+  --radius-md: 4px;
+  --radius-lg: 8px;
+  --radius-xl: 8px;
   --radius-full: 9999px;
 
-  /* 字号（全站仅 5 档，平行内容共用一档） */
-  --text-xs: 12px;   /* 辅助说明、表头、徽章、状态栏 */
-  --text-sm: 13px;   /* 文件列表行、菜单项、表单正文（Operate 基准尺） */
-  --text-md: 14px;   /* 输入框正文、对话框正文、按钮主文案 */
-  --text-lg: 16px;   /* 区块标题、面包屑当前页、工具栏标题 */
-  --text-xl: 20px;   /* 登录对话框标题 / 空状态主标题 */
+  --text-xs: 12px;
+  --text-sm: 13px;
+  --text-md: 14px;
+  --text-lg: 16px;
+  --text-xl: 20px;
 
   --leading-ui: 1.4;
-  --leading-body: 1.55;
+  --leading-body: 1.5;
 
   /* 布局常量 */
-  --toolbar-h: 56px;
-  --workbar-h: 48px;
+  --toolbar-h: 52px;
+  --workbar-h: 46px;
   --statusbar-h: 28px;
-  --transfer-summary-h: 36px;
+  --transfer-summary-h: 34px;
   --transfer-panel-h: 320px;
-  --sidebar-w: 232px;
-  --sidebar-collapsed-w: 60px;
+  --sidebar-w: 228px;
+  --sidebar-collapsed-w: 56px;
 
-  /* 密度（默认舒适 36px，可在紧凑 32px 与宽松 40px 间切换） */
+  /* 密度 */
   --row-h: 36px;
   --cell-pad-y: 6px;
 
-  /* 动效 */
+  /* WinUI 缓动 */
   --dur-fast: 100ms;
-  --dur-base: 150ms;
+  --dur-base: 160ms;
   --dur-modal: 200ms;
-  --ease-out: cubic-bezier(0.2, 0, 0, 1);
+  --ease-out: cubic-bezier(0, 0, 0, 1);
+  --ease-fluid: cubic-bezier(0.16, 1, 0.3, 1);
 
   /* z-index 固定七层 */
   --z-base: 0;
-  --z-sticky: 10;       /* 表头吸顶（批量浮动条使用 --z-dropdown 以免被表头遮挡） */
-  --z-dropdown: 40;     /* 下拉、上下文菜单、tooltip */
-  --z-drawer: 50;       /* 展开传输面板 */
+  --z-sticky: 10;
+  --z-dropdown: 40;
+  --z-drawer: 50;
   --z-modal-backdrop: 80;
   --z-modal: 90;
-  --z-toast: 120;       /* Toast 永远在最上 */
+  --z-toast: 120;
   --z-drag-overlay: 130;
 }
 
@@ -198,14 +211,14 @@ body {
   line-height: var(--leading-ui);
   color: var(--ink);
   background: var(--bg);
-  overflow: hidden;                 /* 桌面工作台由内部区域滚动，禁止整窗滚动 */
+  overflow: hidden;
   -webkit-font-smoothing: antialiased;
-  user-select: none;                /* 文件管理器默认不刷蓝文本；输入框/URL 框例外 */
+  user-select: none;
 }
 input, textarea, .selectable-text { user-select: text; }
 button, input, select { font: inherit; color: inherit; }
 .num, td.col-size, td.col-time, .transfer-speed {
-  font-variant-numeric: tabular-nums;  /* 大小/时间/速度数字等宽对齐不跳动 */
+  font-variant-numeric: tabular-nums;
 }
 :focus { outline: none; }
 :focus-visible {
@@ -220,7 +233,7 @@ button, input, select { font: inherit; color: inherit; }
     scroll-behavior: auto !important;
   }
 }
-/* 统一细滚动条，内缩不贴边 */
+/* WinUI 风格细滚动条 */
 ::-webkit-scrollbar { width: 10px; height: 10px; }
 ::-webkit-scrollbar-thumb {
   background: var(--border-strong);

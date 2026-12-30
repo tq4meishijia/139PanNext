@@ -292,19 +292,24 @@ function onCheck(e: MouseEvent) {
 <style scoped>
 .file-row {
   height: var(--row-h);
-  border-bottom: 1px solid var(--border-subtle);
+  border-bottom: 1px solid var(--border-subtle-2, var(--border-subtle));
   color: var(--ink);
   outline: none;
+  transition: background-color var(--dur-fast) var(--ease-out);
 }
 .file-row:hover {
   background: var(--surface-hover);
 }
 .file-row:focus-visible {
-  box-shadow: inset 0 0 0 2px var(--accent);
+  box-shadow: inset 2px 0 0 var(--accent), inset 0 0 0 1px var(--accent);
 }
 .row-selected,
 .row-selected:hover {
   background: var(--accent-soft);
+}
+.row-selected .col-name {
+  color: var(--accent-ink);
+  font-weight: 500;
 }
 .col-check {
   width: 36px;

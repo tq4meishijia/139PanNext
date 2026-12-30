@@ -76,7 +76,7 @@ const transferSummary = computed(() =>
 .status-bar {
   height: var(--statusbar-h);
   flex-shrink: 0;
-  background: var(--surface);
+  background: var(--surface-inset);
   border-top: 1px solid var(--border-subtle);
   padding: 0 var(--space-3);
   font-size: var(--text-xs);
@@ -84,6 +84,14 @@ const transferSummary = computed(() =>
   display: flex;
   align-items: center;
   justify-content: space-between;
+}
+.sb-login-btn {
+  padding: 0 6px;
+  height: 22px;
+  border-radius: var(--radius-sm);
+}
+.sb-login-btn:hover {
+  background: var(--surface-hover);
 }
 .sb-left,
 .sb-right {

@@ -52,14 +52,15 @@ const compactLabel = computed(() => `容量：已用 ${fmtSize(used.value)} / ${
 
 <style scoped>
 .quota-card {
-  margin: var(--space-3);
+  margin: var(--space-2) var(--space-3) var(--space-3);
   padding: var(--space-3);
-  border-radius: var(--radius-md);
-  background: var(--bg);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
   border: 1px solid var(--border-subtle);
+  box-shadow: var(--shadow-card);
   display: flex;
   flex-direction: column;
-  gap: var(--space-1);
+  gap: var(--space-2);
   flex-shrink: 0;
 }
 .quota-row {

@@ -384,5 +384,7 @@ onBeforeUnmount(() => {
   display: flex;
   flex-direction: column;
   background: var(--bg);
+  border-top-left-radius: var(--radius-lg);
+  overflow: hidden;
 }
 </style>

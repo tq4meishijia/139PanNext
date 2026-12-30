@@ -564,8 +564,9 @@ function remainingText(it: RecycleItem): string {
   min-height: 0;
   overflow: auto;
   background: var(--surface);
-  border: 1px solid var(--border);
+  border: 1px solid var(--border-subtle);
   border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-card);
 }
 .rc-table {
   width: 100%;

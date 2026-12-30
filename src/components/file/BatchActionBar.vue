@@ -167,15 +167,15 @@ function onBatchShare() {
   transform: translateX(-50%);
   max-width: calc(100% - var(--space-6));
   z-index: var(--z-dropdown);
-  height: 40px;
-  padding: 0 var(--space-3);
-  border-radius: var(--radius-md);
+  height: 44px;
+  padding: 0 var(--space-2) 0 var(--space-4);
+  border-radius: var(--radius-lg);
   background: var(--surface);
-  border: 1px solid var(--border);
+  border: 1px solid var(--border-subtle);
   box-shadow: var(--shadow-md);
   display: flex;
   align-items: center;
-  gap: var(--space-1);
+  gap: 2px;
   white-space: nowrap;
 }
 .batch-check {

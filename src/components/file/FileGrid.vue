@@ -122,23 +122,27 @@ async function onToggleStar(item: FileItem) {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
-  padding: var(--space-4);
+  padding: 4px 0 12px;
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(148px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(156px, 1fr));
   gap: var(--space-3);
   align-content: start;
 }
 .grid-card {
   position: relative;
-  padding: var(--space-3) var(--space-2) 10px;
-  border-radius: var(--radius-md);
-  border: 1px solid transparent;
+  padding: var(--space-3) var(--space-3) 10px;
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  border: 1px solid var(--border-subtle);
+  box-shadow: var(--shadow-card);
   cursor: default;
   outline: none;
+  transition: box-shadow var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out);
 }
 .grid-card:hover {
   background: var(--surface);
-  border-color: var(--border-subtle);
+  border-color: var(--border-strong);
+  box-shadow: var(--shadow-sm);
 }
 .grid-selected,
 .grid-selected:hover {

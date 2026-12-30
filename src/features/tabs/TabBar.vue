@@ -164,10 +164,10 @@ async function openNewWindow() {
 <style scoped>
 .tab-bar {
   display: flex;
-  align-items: center;
+  align-items: flex-end;
   gap: var(--space-2);
-  height: 36px;
-  padding: 0 var(--space-3);
+  height: 38px;
+  padding: 4px var(--space-3) 0;
   background: var(--surface-inset);
   border-bottom: 1px solid var(--border-subtle);
   flex-shrink: 0;
@@ -176,36 +176,42 @@ async function openNewWindow() {
 }
 .tab-strip {
   display: flex;
-  align-items: center;
-  gap: 2px;
+  align-items: flex-end;
+  gap: 3px;
   min-width: 0;
   overflow-x: auto;
   scrollbar-width: none;
   height: 100%;
+  padding-top: 3px;
 }
 .tab-strip::-webkit-scrollbar {
   display: none;
 }
 .tab-item {
+  position: relative;
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  height: 28px;
+  height: 31px;
   max-width: 220px;
-  min-width: 92px;
-  padding: 0 6px 0 10px;
-  border-radius: var(--radius-sm);
+  min-width: 100px;
+  padding: 0 6px 0 12px;
+  border-radius: var(--radius-lg) var(--radius-lg) 0 0;
   border: 1px solid transparent;
-  color: var(--muted);
-  font-size: var(--text-sm);
+  border-bottom: none;
+  color: var(--ink-secondary);
+  font-size: var(--text-xs);
   cursor: default;
   flex-shrink: 0;
   outline: none;
-  transition: background-color 0.12s ease, color 0.12s ease;
+  transition: background-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out);
 }
 .tab-item:hover {
-  background: var(--surface-hover);
+  background: rgba(255, 255, 255, 0.65);
   color: var(--ink);
+}
+[data-theme="dark"] .tab-item:hover {
+  background: rgba(255, 255, 255, 0.06);
 }
 .tab-item:focus-visible {
   box-shadow: inset 0 0 0 2px var(--accent);
@@ -215,7 +221,26 @@ async function openNewWindow() {
   border-color: var(--border-subtle);
   color: var(--ink);
   font-weight: 500;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
+  z-index: 1;
+}
+.tab-active::after {
+  content: '';
+  position: absolute;
+  bottom: -1px;
+  left: 0;
+  right: 0;
+  height: 2px;
+  background: var(--surface);
+}
+.tab-active::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 10px;
+  right: 10px;
+  height: 2px;
+  border-radius: var(--radius-full);
+  background: var(--accent);
 }
 .tab-drop-target {
   box-shadow: inset 2px 0 0 0 var(--accent);
@@ -225,7 +250,7 @@ async function openNewWindow() {
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: var(--border-subtle);
+  background: var(--border-strong);
   flex-shrink: 0;
 }
 .tab-active .tab-dot {
@@ -315,13 +340,21 @@ async function openNewWindow() {
   align-items: center;
   gap: 5px;
   height: 26px;
-  padding: 0 9px;
+  margin-bottom: 5px;
+  padding: 0 10px;
   font-size: var(--text-xs);
   flex-shrink: 0;
-  border: 1px solid var(--border-subtle);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
   background: var(--surface);
   color: var(--ink);
   white-space: nowrap;
+}
+.tab-add {
+  margin-bottom: 2px;
+}
+.tab-hint {
+  margin-bottom: 7px;
 }
 .tab-window-btn:hover {
   background: var(--surface-hover);

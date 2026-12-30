@@ -278,15 +278,15 @@ thead tr {
   position: sticky;
   top: 0;
   z-index: var(--z-sticky);
-  background: var(--surface);
-  height: 36px;
+  background: var(--surface-inset);
+  height: 38px;
 }
 th {
   font-size: var(--text-xs);
-  font-weight: 500;
-  color: var(--muted);
+  font-weight: 600;
+  color: var(--ink-secondary);
   text-align: left;
-  border-bottom: 1px solid var(--border-subtle);
+  border-bottom: 1px solid var(--border);
   padding: 0 var(--space-2);
 }
 .th-check {

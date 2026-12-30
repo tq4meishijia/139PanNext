@@ -161,7 +161,7 @@ onBeforeUnmount(() => {
   align-items: flex-start;
   justify-content: space-between;
   gap: var(--space-3);
-  padding: var(--space-4) var(--space-5) var(--space-3);
+  padding: 20px 24px 14px;
   border-bottom: 1px solid var(--border-subtle);
 }
 .modal-title-wrap {
@@ -169,8 +169,9 @@ onBeforeUnmount(() => {
 }
 .modal-title {
   margin: 0;
-  font-size: var(--text-lg);
-  font-weight: 500;
+  font-size: var(--text-xl);
+  font-weight: 600;
+  letter-spacing: -0.01em;
   color: var(--ink);
 }
 .modal-subtitle {

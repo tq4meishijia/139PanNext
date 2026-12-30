@@ -446,9 +446,10 @@ function isCopied(linkId: string, field: ShareCopyField): boolean {
 }
 .filter-active {
   background: var(--surface);
-  border-color: var(--border);
-  color: var(--ink);
+  border-color: var(--border-subtle);
+  color: var(--accent-ink);
   font-weight: 500;
+  box-shadow: var(--shadow-card);
 }
 .tab-count {
   color: var(--muted);

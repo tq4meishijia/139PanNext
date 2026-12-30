@@ -258,9 +258,10 @@ async function chooseUploadFiles() {
 }
 .filter-active {
   background: var(--surface);
-  border-color: var(--border);
-  color: var(--ink);
+  border-color: var(--border-subtle);
+  color: var(--accent-ink);
   font-weight: 500;
+  box-shadow: var(--shadow-card);
 }
 .up-search {
   width: 220px;
@@ -294,6 +295,13 @@ async function chooseUploadFiles() {
   overflow-y: auto;
   position: relative;
 }
+.table-area {
+  margin: 0 var(--space-6) var(--space-4);
+  background: var(--surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-card);
+}
 .up-table {
   width: 100%;
   border-collapse: collapse;
@@ -303,16 +311,16 @@ async function chooseUploadFiles() {
   position: sticky;
   top: 0;
   z-index: var(--z-sticky);
-  background: var(--surface);
-  height: 36px;
+  background: var(--surface-inset);
+  height: 38px;
 }
 .up-table th {
   font-size: var(--text-xs);
-  font-weight: 500;
-  color: var(--muted);
+  font-weight: 600;
+  color: var(--ink-secondary);
   text-align: left;
   padding: 0 var(--space-2);
-  border-bottom: 1px solid var(--border-subtle);
+  border-bottom: 1px solid var(--border);
 }
 .up-row {
   border-bottom: 1px solid var(--border-subtle);

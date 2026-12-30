@@ -129,6 +129,7 @@ function onRowKeydown(e: KeyboardEvent, idx: number) {
   outline: none;
 }
 .tree-row {
+  position: relative;
   height: 30px;
   display: flex;
   align-items: center;
@@ -140,8 +141,20 @@ function onRowKeydown(e: KeyboardEvent, idx: number) {
   background: var(--surface-hover);
 }
 .tree-selected {
-  background: var(--accent-soft);
+  background: var(--surface);
   color: var(--accent-ink);
+  font-weight: 500;
+  box-shadow: var(--shadow-card);
+}
+.tree-selected::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 8px;
+  bottom: 8px;
+  width: 3px;
+  border-radius: var(--radius-full);
+  background: var(--accent);
 }
 .tree-ancestor {
   color: var(--ink);

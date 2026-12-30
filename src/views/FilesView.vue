@@ -249,6 +249,16 @@ async function uploadFromEmpty() {
   align-items: center;
   gap: var(--space-2);
 }
+.content-area > .table-scroll {
+  margin: 0 var(--space-4) var(--space-3);
+  background: var(--surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-card);
+}
+.content-area > .file-grid {
+  margin: 0 var(--space-4) var(--space-3);
+}
 .filter-count {
   font-size: var(--text-xs);
   color: var(--muted);

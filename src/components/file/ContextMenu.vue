@@ -135,11 +135,11 @@ onBeforeUnmount(() => {
 <style scoped>
 .context-menu {
   position: fixed;
-  width: 208px;
-  padding: var(--space-1);
+  width: 212px;
+  padding: 5px;
   background: var(--surface);
   border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-lg);
   box-shadow: var(--shadow-md);
   max-height: calc(100vh - 16px);
   overflow-y: auto;

@@ -189,8 +189,8 @@ function origIndexOf(c: { name: string; path?: string; nodeId?: string }): numbe
   display: flex;
   align-items: center;
   padding: 0 var(--space-2);
-  background: var(--surface);
-  border-radius: var(--radius-md);
+  background: transparent;
+  border-radius: var(--radius-sm);
   overflow-x: auto;
   white-space: nowrap;
   scrollbar-width: none;
@@ -206,7 +206,7 @@ function origIndexOf(c: { name: string; path?: string; nodeId?: string }): numbe
   flex-shrink: 0;
 }
 .crumb-btn:hover {
-  background: var(--surface-hover);
+  background: var(--surface);
   color: var(--accent-ink);
 }
 .crumb-more {

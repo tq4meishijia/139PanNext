@@ -33,7 +33,7 @@ defineProps<{
   inset: 0;
   z-index: var(--z-drag-overlay);
   pointer-events: none;
-  background: rgba(37, 99, 235, 0.08);
+  background: rgba(15, 108, 189, 0.10);
   border: 2px dashed var(--accent);
   border-radius: var(--radius-lg);
   display: flex;
@@ -41,7 +41,7 @@ defineProps<{
   justify-content: center;
 }
 [data-theme="dark"] .drop-overlay {
-  background: rgba(96, 165, 250, 0.12);
+  background: rgba(15, 108, 189, 0.22);
 }
 .drop-overlay.disabled {
   background: var(--overlay-backdrop);

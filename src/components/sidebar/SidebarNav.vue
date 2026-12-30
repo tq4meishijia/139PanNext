@@ -166,7 +166,7 @@ function goShares() {
 
 <style scoped>
 .sidebar {
-  background: var(--surface);
+  background: var(--surface-sidebar, var(--bg));
   border-right: 1px solid var(--border-subtle);
   display: flex;
   flex-direction: column;
@@ -176,7 +176,7 @@ function goShares() {
   overflow: hidden;
 }
 .nav-group {
-  padding: var(--space-2);
+  padding: 10px 8px var(--space-2);
   display: flex;
   flex-direction: column;
   gap: 2px;
@@ -186,21 +186,36 @@ function goShares() {
   height: 36px;
   display: flex;
   align-items: center;
-  gap: var(--space-2);
+  gap: 10px;
   padding: 0 10px;
   border-radius: var(--radius-sm);
-  color: var(--ink-secondary);
+  color: var(--ink);
   font-size: var(--text-sm);
   text-align: left;
   white-space: nowrap;
+  transition: background-color var(--dur-fast) var(--ease-out);
 }
 .nav-item:hover {
   background: var(--surface-hover);
 }
 .nav-item.active {
-  background: var(--accent-soft);
-  color: var(--accent-ink);
+  background: var(--surface);
+  color: var(--ink);
   font-weight: 500;
+  box-shadow: var(--shadow-card);
+}
+.nav-item.active::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 10px;
+  bottom: 10px;
+  width: 3px;
+  border-radius: var(--radius-full);
+  background: var(--accent);
+}
+.nav-item.active .nav-icon {
+  color: var(--accent-ink);
 }
 .nav-icon {
   flex-shrink: 0;

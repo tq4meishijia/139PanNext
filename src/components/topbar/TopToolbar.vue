@@ -371,23 +371,30 @@ defineExpose({
   flex-shrink: 0;
   background: var(--surface);
   border-bottom: 1px solid var(--border-subtle);
-  padding: 0 var(--space-4);
+  padding: 0 var(--space-3);
   display: flex;
   align-items: center;
-  gap: var(--space-2);
+  gap: 6px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.top-toolbar::-webkit-scrollbar {
+  display: none;
 }
 .brand {
   display: flex;
   align-items: center;
   gap: var(--space-2);
-  margin-right: var(--space-1);
+  margin-right: var(--space-2);
+  flex-shrink: 0;
 }
 .brand-icon {
   color: var(--accent);
 }
 .brand-name {
   font-size: var(--text-lg);
-  font-weight: 500;
+  font-weight: 600;
+  letter-spacing: -0.01em;
   color: var(--ink);
 }
 .search-box {
@@ -395,15 +402,24 @@ defineExpose({
   display: flex;
   align-items: center;
   flex: 0 1 320px;
-  min-width: 160px;
+  min-width: 140px;
   height: 32px;
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  padding-left: var(--space-2);
+  border-bottom-color: var(--border-strong);
+  border-radius: var(--radius-sm);
+  padding-left: 10px;
+  box-shadow: inset 0 -1px 0 var(--border);
+  transition: border-color var(--dur-fast) var(--ease-out);
+}
+.search-box:hover {
+  background: var(--surface-hover);
 }
 .search-box:focus-within {
   border-color: var(--accent);
+  border-bottom-color: var(--accent);
+  background: var(--surface);
+  box-shadow: inset 0 -2px 0 var(--accent);
 }
 .search-icon {
   color: var(--muted);
