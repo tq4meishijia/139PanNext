@@ -4,7 +4,7 @@
 
 **把中国移动云盘，放进 Windows 桌面、终端与 AI 工作流。**
 
-`v0.2.1` · `Windows 10/11 x64` · `Tauri 2` · `Rust` · `Vue 3` · `CLI / MCP`
+`v0.2.2` · `Windows 10/11 x64` · `Tauri 2` · `Rust` · `Vue 3` · `CLI / MCP`
 
 </div>
 

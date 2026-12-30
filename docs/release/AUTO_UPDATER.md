@@ -1,6 +1,6 @@
 # 自动更新：发布配置与运营清单
 
-适用版本：0.2.1（当前应用版本）及之后的正式版本。平台：Windows x64 / NSIS。
+适用版本：0.2.2（当前应用版本）及之后的正式版本。平台：Windows x64 / NSIS。
 
 ## 1. 现状与安全边界
 
@@ -69,13 +69,13 @@ npm run tauri -- build --config src-tauri/target/release-config/tauri.updater.js
 
 一次发版的所有版本必须一致：
 
-1. `package.json` 与 `package-lock.json`（`npm version 0.2.1 --no-git-tag-version` 可同时更新）。
+1. `package.json` 与 `package-lock.json`（`npm version 0.2.2 --no-git-tag-version` 可同时更新）。
 2. `src-tauri/tauri.conf.json` 的 `version`。
 3. `src-tauri/Cargo.toml` 的 `[package].version` 与 `src-tauri/Cargo.lock` 中 `name = "pannext"` 的版本。
 
-当前版本是 `0.2.1`。`updater:release-check` 会核对 `package.json`、`package-lock.json`（根字段与 `packages[""]`）、`tauri.conf.json`、`Cargo.toml` 和 `Cargo.lock`。版本号使用 SemVer；Tauri 会拒绝比当前版本低的清单版本（`allowDowngrades: false`）。发布包不包含私钥，签名由环境变量中的私钥完成。
+当前版本是 `0.2.2`。`updater:release-check` 会核对 `package.json`、`package-lock.json`（根字段与 `packages[""]`）、`tauri.conf.json`、`Cargo.toml` 和 `Cargo.lock`。版本号使用 SemVer；Tauri 会拒绝比当前版本低的清单版本（`allowDowngrades: false`）。发布包不包含私钥，签名由环境变量中的私钥完成。
 
-构建后检查实际输出目录 `src-tauri/target/release/bundle/nsis/`。预期文件包括 `139PanNext_0.2.1_x64-setup.exe` 和 Tauri 生成的对应 `.sig`；以实际构建输出名为准。若自动生成的 `.sig` 缺失，停止发布，不要手工伪造。手工签名仅用于经审查的恢复流程：`npm run tauri -- signer sign --app-version 0.2.1 -f <私钥文件> <安装包>`（通过环境提供口令）；它应在隔离发布环境进行。
+构建后检查实际输出目录 `src-tauri/target/release/bundle/nsis/`。预期文件包括 `139PanNext_0.2.2_x64-setup.exe` 和 Tauri 生成的对应 `.sig`；以实际构建输出名为准。若自动生成的 `.sig` 缺失，停止发布，不要手工伪造。手工签名仅用于经审查的恢复流程：`npm run tauri -- signer sign --app-version 0.2.2 -f <私钥文件> <安装包>`（通过环境提供口令）；它应在隔离发布环境进行。
 
 ## 6. HTTPS 清单与静态托管
 

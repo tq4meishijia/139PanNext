@@ -1,6 +1,6 @@
 [package]
 name = "pannext"
-version = "0.2.1"
+version = "0.2.2"
 description = "139PanNext - 中国移动云盘 Windows 桌面客户端（Tauri 2 + 全 Rust 协议核心）"
 authors = ["壹个靓仔老TQ"]
 edition = "2021"
